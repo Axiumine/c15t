@@ -12,6 +12,7 @@ import { SiteChangeListener } from './listener.js';
 import { createPostgresListenerDriver } from './listener-driver.js';
 import { SiteRegistry } from './registry.js';
 import { createPgSiteStore } from './site-store.js';
+import { bindings, LOOPBACK } from './testing/app-harness.js';
 import { deleteTenantData, integrationEnv, testPool } from './testing/db.js';
 
 /*
@@ -369,9 +370,7 @@ describe('cross-tenant isolation', () => {
     const reply = await untrusting.request(
       target,
       { headers: { 'cf-ipcountry': 'DE', host: domainA } },
-      {
-        incoming: { url: target, socket: { remoteAddress: '127.0.0.1' } },
-      },
+      bindings(target, LOOPBACK),
     );
     expect(reply.status).toBe(200);
     const body = (await reply.json()) as { location: { countryCode: string | null } };
