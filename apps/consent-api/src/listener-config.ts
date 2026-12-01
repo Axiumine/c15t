@@ -17,8 +17,8 @@ export interface Latch {
   closed: boolean;
 }
 
-// `onnotify` is the hook postgres.js's own listen() installs. It is missing from the public
-// types, and the exact version is pinned.
+// `onnotify` is optional in the public types. The listener always sets it and its tests call it,
+// so it is required here.
 type ListenConfig = postgres.Options<Record<string, postgres.PostgresType>> & {
   onnotify: (name: string, payload: string) => void;
 };
@@ -37,7 +37,7 @@ export function listenConfig(
     target_session_attrs: 'read-write',
     fetch_types: false,
     connection: { application_name: 'consent-api-listener' },
-    onnotice: () => undefined,
+    onnotice: false,
     onnotify: (name, payload) => {
       if (name === channel) handlers.onNotify(payload);
     },

@@ -73,6 +73,15 @@ their own "Security" heading and name the advisory.
   @testing-library/user-event 14.6.9, Biome 2.6.6 (the `$schema` URLs follow), Playwright 1.65.0, knip 6.44.2 and
   typescript-eslint 8.72.2. The lockfile keeps one `hono` entry (`yarn dedupe hono`), so c15t's own Hono app gets 4.13.18
   too. The local end-to-end specs (auth-roles, headers-robots, a11y) pass on these versions.
+- `postgres` (postgres.js) 3.4.9 -> 4.1.0, a rewrite of the pool, the connection and the protocol below the same API. The
+  options the failover rules rely on (`target_session_attrs`, `connect_timeout`, `keep_alive`, `max_lifetime`, `onnotify`,
+  `onclose`, `LISTEN`) were checked against a real primary and hot standby: same behaviour, and the failover errors now
+  carry more detail (a session killed by the server rejects with `57P01`, an idle connection that was cut with
+  `CONNECTION_CLOSED` and `57P01` as its cause), all of them already in `isFailoverError`. Code changes: `onnotice` is
+  `false` instead of a no-op function (`ParsedOptions` no longer lists it), and the integration test passes arrays with
+  `${ xs }::text[]` because `sql.array()` is gone. A pool with `prefer-standby` now falls back to a non-standby host, so
+  `DATABASE_URL_DASHBOARD_REPLICA` may point at a plain server. `target_session_attrs: 'read-write'` still accepts a hot
+  standby on PostgreSQL 14 and later, as it did in 3.4.9: it only looks at `default_transaction_read_only`.
 
 ## [0.3.0] - 2026-11-02
 

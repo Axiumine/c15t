@@ -45,6 +45,7 @@ export function createPool(options: CreatePoolOptions): postgres.Sql {
     // UTC for every session: timestamptz text always carries `+00` and `now()` is deterministic,
     // whatever time zone the host or the role default has.
     connection: { application_name: options.applicationName, TimeZone: 'UTC' },
-    onnotice: () => undefined,
+    // postgres.js 4: `false` drops server notices (the default prints them with console.log).
+    onnotice: false,
   });
 }

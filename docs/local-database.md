@@ -287,9 +287,10 @@ Production and private CAs are in [`database-setup.md`](./database-setup.md#prod
 | `psql` by hand | `"$user", public`, so `select * from consent` fails with `relation "consent" does not exist`. Write `c15t."consent"`. | the server's |
 
 **The replica URL.** `DATABASE_URL_DASHBOARD_REPLICA` is optional. Leave it unset locally; dashboard-api then
-reads analytics from the primary. Verified: pointing it at a plain single server does **not** work. The pool asks for
-a standby (`prefer-standby`), and postgres.js fails the query with `write CONNECTION_DESTROYED`. `yarn test` does
-not read it, and the e2e runner sets it to an empty string for its dashboard-api.
+reads analytics from the primary. Pointing it at a plain single server works too (verified with postgres.js 4.1.0
+on PostgreSQL 16): the pool asks for a standby (`prefer-standby`) and falls back to the server it can reach. With
+postgres.js 3 this failed with `write CONNECTION_DESTROYED`. `yarn test` does not read it, and the e2e runner sets
+it to an empty string for its dashboard-api.
 
 ## 5. Environment variables
 
@@ -609,7 +610,7 @@ them, for example `FATALE: il database "nodb" non esiste`.
 | `command not found: vitest` | `yarn workspace @consent/consent-api test` does not work. Use `yarn vitest run --project consent-api`. | Seen |
 | `relation "consent" does not exist` in `psql` | `search_path` is `"$user", public`. Write `c15t."consent"`. | Seen |
 | `PgConnection: Server refused TLS`, `Client network socket disconnected before secure TLS connection was established` | `sslmode=require` against a server without TLS. Remove it from the URL. | Seen |
-| `write CONNECTION_DESTROYED` | `DATABASE_URL_DASHBOARD_REPLICA` points at a server that is not a standby. Unset it. | Seen |
+| `write CONNECTION_DESTROYED` | No host of a URL fits its `target_session_attrs`: `DATABASE_URL_DASHBOARD` or `DATABASE_URL_C15T` points at a server that is read-only (`default_transaction_read_only = on`). Use the primary. | Seen |
 | `ERR_INVALID_URL`, `Must be a postgres:// or postgresql:// URL with a host` | Reserved characters in the password. Percent-encode it (section 4). | Seen / derived |
 | `Error: The app or c15t schema is not migrated. Run yarn db:migrate and yarn c15t:migrate.` (dashboard-api suites), `PostgresError: relation "app.site" does not exist` (consent-api `integration.test.ts`) | The URLs point at a database that `init.sql` created but nobody migrated (section 6). | Seen |
 | Two `admin-create.test.ts` tests time out at 5000 ms in the first full `yarn test` | A cold start with one parallel worker per test file (about 100). The file alone, and the next full run, passed. Rerun. | Seen once |

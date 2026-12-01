@@ -23,9 +23,6 @@ import { deleteTenantData, integrationEnv, testPool } from './testing/db.js';
 
 const env = integrationEnv();
 
-/** Postgres type oid of text[]; postgres.js cannot infer it for an array parameter. */
-const TEXT_ARRAY = 1009;
-
 const runId = randomBytes(4).toString('hex');
 const keyA = `t-${runId}-a`;
 const keyB = `t-${runId}-b`;
@@ -163,7 +160,7 @@ async function insertSite(key: string, domains: string[], preset = 'eu-opt-in'):
   const name = `Test ${key}`;
   await dashboard`
     insert into app.site (key, name, domains, policy_preset)
-    values (${key}, ${name}, ${dashboard.array(domains, TEXT_ARRAY)}, ${preset})`;
+    values (${key}, ${name}, ${domains}::text[], ${preset})`;
 }
 
 beforeAll(async () => {
@@ -404,7 +401,7 @@ describe('site changes reach the running service', () => {
   test('changing the domains takes effect without a restart', async () => {
     const extra = `extra-${runId}.example.test`;
     expect((await send(`/s/${keyB}/init`, { headers: visit(extra) })).status).toBe(404);
-    await dashboard`update app.site set domains = ${dashboard.array([domainB, extra], TEXT_ARRAY)} where key = ${keyB}`;
+    await dashboard`update app.site set domains = ${[domainB, extra]}::text[] where key = ${keyB}`;
     const reply = await eventually(
       () => send(`/s/${keyB}/init`, { headers: visit(extra) }),
       (r) => r.status === 200,
