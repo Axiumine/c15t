@@ -35,6 +35,14 @@ their own "Security" heading and name the advisory.
 
 ### Security
 
+- `minimatch` 11.0.1 to 11.0.8, the `resolutions` pin that covers every copy in the tree (CVE-2026-140008, quadratic
+  compile time for a long wildcard pattern; fixed in 11.0.7, and 11.0.8 is the version Dependabot alert #42 names;
+  GitHub alerts #40 and #42). It also moves `@isaacs/nonrecursive-glob-match` 1.0.3 to 1.1.0, and the lockfile still
+  holds one `minimatch`. All users are development tools (ESLint, `@eslint/config-array`, typescript-estree,
+  eslint-plugin-sonarjs, type-coverage, Stryker, `@ts-morph/common`); none ships in a release asset, and they call only
+  `minimatch()` and `Minimatch#match()`. 11.0.8 drops Node 18 (the repository runs Node 26), makes `minimatch()` cache
+  its compiled patterns, and throws a `RangeError` when a brace expansion passes `braceExpandMax`; the only removed
+  public type is `Minimatch#partsMatch`, which nothing here calls.
 - `hono` 4.13.14 to 4.13.16 and `@hono/node-server` 2.1.5 to 2.1.6, in every workspace and in the single `hono` copy
   that `@c15t/backend` uses (the lockfile held a second, older one). The advisories: RegExpRouter skipped wildcard
   middleware for paths with an encoded line terminator (GHSA-h7mg-cq63-vhpq; consent-api and dashboard-api register
