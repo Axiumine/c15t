@@ -31,7 +31,7 @@ function rangeIsOrdered(value: { from?: string | undefined; to?: string | undefi
   return Date.parse(value.from) <= Date.parse(value.to);
 }
 
-const rangeOrdered = { message: '`from` must not be after `to`', path: ['from'] };
+const rangeOrdered = { error: '`from` must not be after `to`', path: ['from'] };
 
 /** `GET /api/sites/:siteKey/stats?from&to`. Defaults (last 30 days) are applied by the API. */
 export const statsQuerySchema = z.object(rangeShape).refine(rangeIsOrdered, rangeOrdered);
