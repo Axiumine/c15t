@@ -17,14 +17,14 @@
     "@consent/db": "workspace:*",
     "@consent/shared": "workspace:*",
     "@effect/sql-pg": "4.0.0",
-    "@hono/node-server": "2.1.9",
+    "@hono/node-server": "2.1.11",
     "effect": "4.0.0",
-    "hono": "4.13.19",
+    "hono": "4.13.23",
     "postgres": "3.4.9",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "fast-check": "4.10.3",
+    "fast-check": "4.11.0",
     "tsx": "4.23.15"
   }
 }

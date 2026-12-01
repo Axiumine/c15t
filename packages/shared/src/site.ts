@@ -39,7 +39,7 @@ export const siteUpdateSchema = z
     status: siteStatusSchema.optional(),
   })
   .refine((value) => Object.values(value).some((field) => field !== undefined), {
-    message: 'Provide at least one field to change',
+    error: 'Provide at least one field to change',
   });
 export type SiteUpdate = z.infer<typeof siteUpdateSchema>;
 

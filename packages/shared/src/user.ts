@@ -38,7 +38,7 @@ export const userUpdateSchema = z
     role: roleSchema.optional(),
   })
   .refine((value) => Object.values(value).some((field) => field !== undefined), {
-    message: 'Provide at least one field to change',
+    error: 'Provide at least one field to change',
   });
 export type UserUpdate = z.infer<typeof userUpdateSchema>;
 
@@ -67,7 +67,7 @@ export const changePasswordSchema = z
   })
   .refine((value) => value.currentPassword !== value.newPassword, {
     path: ['newPassword'],
-    message: 'The new password must differ from the current one',
+    error: 'The new password must differ from the current one',
   });
 export type ChangePasswordInput = z.input<typeof changePasswordSchema>;
 
