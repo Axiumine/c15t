@@ -70,9 +70,11 @@ test('readConfig fills in the defaults and trims every value', () => {
     INFISICAL_SITE_URL: ' https://infisical.example.org ',
   });
   assert.equal(set.clientId, 'a');
+  // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret -- test input, not a credential
   assert.equal(set.clientSecret, 'b');
   assert.equal(set.projectId, 'c');
   assert.equal(set.environment, 'staging');
+  // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret -- test input, not a credential
   assert.equal(set.secretPath, '/ci');
   assert.equal(set.siteUrl, 'https://infisical.example.org');
 });
@@ -95,6 +97,7 @@ test('fetchSecret logs in with Universal Auth, asks for the one secret and retur
     INFISICAL_ENVIRONMENT: 'ci',
     INFISICAL_SECRET_PATH: '/qodana',
   });
+  // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret -- test input, not a credential
   assert.equal(await fetchSecret('QODANA_TOKEN', config, sdk.load), 'the-token');
   assert.deepEqual(sdk.calls.options, [{}]);
   assert.deepEqual(sdk.calls.login, [
@@ -143,6 +146,7 @@ test('main prints the value and nothing else, and exits 0', async () => {
 test('main reads the secret that was asked for', async () => {
   const sdk = fakeSdk('v');
   assert.equal(await main(['OTHER_SECRET'], ENV, capture().io, sdk.load), 0);
+  // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret -- test input, not a credential
   assert.equal(sdk.calls.getSecret[0].secretName, 'OTHER_SECRET');
 });
 
