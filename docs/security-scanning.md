@@ -45,10 +45,11 @@ const password = 'throwaway-test-password';
 ```
 
 A suppression without a reason, and a reason such as "false positive", do not pass review. Never suppress a
-rule for a whole directory or with a `.semgrepignore` entry to make the scan green. Today there are eight
-suppressions: six made-up values in test files, and two regular expressions in `scripts/add-spdx-headers.mjs`
+rule for a whole directory or with a `.semgrepignore` entry to make the scan green. Today there are fourteen
+suppressions: ten made-up values in test files, two regular expressions in `scripts/add-spdx-headers.mjs`
 that are built from `.gitignore` and `REUSE.toml` (maintainer-controlled files), matched against repository
-paths. `semgrep --disable-nosem` lists them.
+paths, and two in `scripts/infisical-secret.mjs` (the name `QODANA_TOKEN`, and the call that removes the client
+secret from an error message). `semgrep --disable-nosem` lists them.
 
 ## Trivy
 

@@ -20,6 +20,7 @@
 
 import { pathToFileURL } from 'node:url';
 
+// nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret -- the NAME of the secret to read, not a value
 const DEFAULT_SECRET = 'QODANA_TOKEN';
 // An environment variable name: the same shape for every secret that this repository keeps in a dotenv file.
 const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
@@ -78,6 +79,7 @@ export async function fetchSecret(name, config, loadSdk) {
 /** An error message that cannot carry the client secret. */
 function errorText(error, config) {
   const message = error instanceof Error ? error.message : 'unknown error';
+  // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret -- removes the client secret from an error message and puts '***' there; no secret is written in the code
   return message.replaceAll(config.clientSecret, '***');
 }
 
