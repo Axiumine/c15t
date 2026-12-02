@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Axiumine
 
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { createDatabase } from './client.js';
 import { createPool, POOL_MAX_CEILING } from './pool.js';
 
@@ -21,12 +21,12 @@ describe('createPool', () => {
     await sql.end({ timeout: 0 });
   });
 
-  test('notices from the server are swallowed instead of printed', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  test('notices from the server are dropped instead of printed', async () => {
     const sql = createPool({ url, role: 'primary', applicationName: 'test' });
-    sql.options.onnotice({ severity: 'NOTICE', message: 'relation exists' });
-    expect(log).not.toHaveBeenCalled();
-    log.mockRestore();
+    // `onnotice` is a runtime option that the ParsedOptions type does not list; `false` drops the
+    // notices, where postgres.js would otherwise print each one with console.log.
+    const { options } = sql;
+    expect('onnotice' in options ? options.onnotice : 'missing').toBe(false);
     await sql.end({ timeout: 0 });
   });
 

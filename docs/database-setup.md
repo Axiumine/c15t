@@ -174,8 +174,8 @@ Keep pools small (c15t per-site instance 2 to 3, dashboard-api at most 10) and, 
   `c15t.*`. Migrations and everything in `app.*` stay on the primary.
 - Do not put PgBouncer in transaction mode in front of the primary: prepared statements break. Connect directly.
 - TLS: use `sslmode=verify-full` when the nodes are on other hosts. Never put `sslrootcert=<file>` in a URL:
-  postgres.js (dashboard-api, the site registry, migrations) sends it to Postgres as a startup parameter,
-  which Postgres rejects. For a private CA, set `NODE_EXTRA_CA_CERTS=<ca bundle>` in both service env files
+  postgres.js (dashboard-api, the site registry, migrations) reads the file since 4.1, but the
+  `@effect/sql-pg` driver ignores it, so the two would verify against different CAs. For a private CA, set `NODE_EXTRA_CA_CERTS=<ca bundle>` in both service env files
   instead. It covers postgres.js and the `@effect/sql-pg` driver that c15t uses (which verifies the
   certificate even for `sslmode=require`; postgres.js does not). See decisions.md D9, "TLS to PostgreSQL".
 - Make sure the cluster's backups include this database.

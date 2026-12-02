@@ -19,7 +19,7 @@ How this relates to the [assurance case](./assurance-case.md) and the
 [security model](./security-model.md): both rely on this page for the "no custom cryptography" claim.
 
 Every statement below was checked against the pinned versions in `yarn.lock` (better-auth 1.7.20,
-`@better-auth/utils` 0.5.1, better-call 1.4.5, `@c15t/backend` 3.2.2, `postgres` 3.4.9,
+`@better-auth/utils` 0.5.1, better-call 1.4.5, `@c15t/backend` 3.2.2, `postgres` 4.1.0,
 `@effect/sql-pg` 4.0.0) by reading the installed package sources. Where a fact comes from the project's
 own documentation, or could not be checked from the repository, the text says so.
 
@@ -95,7 +95,7 @@ sources do:
 
 | Driver | Used by | `sslmode=require` | `sslmode=verify-full` |
 |---|---|---|---|
-| postgres.js 3.4.9 | dashboard-api, migrations, the site registry and the `LISTEN` connection | Encrypts, does not verify the certificate (`src/connection.js` sets `rejectUnauthorized = false` for `require`, `allow` and `prefer`) | Encrypts and leaves Node's default verification on |
+| postgres.js 4.1.0 | dashboard-api, migrations, the site registry and the `LISTEN` connection | Encrypts, does not verify the certificate (`src/socket.js` `secureOptions` sets `rejectUnauthorized: false` for `require`, `allow` and `prefer`) | Encrypts and leaves Node's default verification on |
 | `@effect/sql-pg` 4.0.0 | the per-site c15t pools in consent-api | Plain TLS with Node's trust store, so the certificate is verified (`dist/PgConnection.js` maps `require`, `verify-ca` and `verify-full` to `ssl = true`) | Same as `require` |
 
 Operators should use `verify-full` when the database is on another host. A private CA goes into
@@ -105,7 +105,7 @@ PostgreSQL server settings. I checked Node's default minimum on Node 24 only (`T
 pinned Node 26.
 
 Password authentication to PostgreSQL is chosen by the server. Both drivers implement MD5 and
-SCRAM-SHA-256 (`postgres.js` `src/connection.js`; `@effect/sql-pg` `dist/PgConnection.js`). The
+SCRAM-SHA-256 (`postgres.js` `src/startup.js`; `@effect/sql-pg` `dist/PgConnection.js`). The
 bootstrap script [`infra/postgres/init.sql`](../infra/postgres/init.sql) passes the role password to
 `CREATE ROLE`, so the server's `password_encryption` setting decides how it is stored. Operators
 should require SCRAM-SHA-256. This is a recommendation; the repository does not enforce it.

@@ -135,9 +135,9 @@ describe('createPostgresListenerDriver', () => {
     expect(h.onNotify.mock.calls).toEqual([['blog']]);
   });
 
-  test('ignores server notices', async () => {
+  test('drops server notices instead of printing them', async () => {
     await createPostgresListenerDriver({ url: URL_C15T }).open(handlers());
-    expect(only().options.onnotice?.({ message: 'relation exists' })).toBeUndefined();
+    expect(only().options.onnotice).toBe(false);
   });
 
   test('a closed connection ends the session once, and never reconnects by itself', async () => {
