@@ -126,7 +126,7 @@ must keep the script and `scripts/code-caps/` at 100% lines, branches and functi
 
 **`yarn qodana`** (`scripts/qodana.sh`, `qodana.yaml`) runs the JetBrains inspections of the `jetbrains/qodana-js` linter
 on a copy of your working tree, with the same configuration as the "Qodana" workflow. It needs a Qodana license token in
-`QODANA_TOKEN` (the dotenv file that Yarn loads; `env.example` has the line), a running Docker and the Qodana CLI
+`QODANA_TOKEN` (the dotenv file that Yarn loads, or Infisical through the `INFISICAL_*` variables; `env.example` has both), a running Docker and the Qodana CLI
 (`docs/security-scanning.md`, "Qodana"), and it stops with a message when one is missing. The workflow reads the
 repository secret of the same name and is skipped, not failed, without it, so a pull request from a fork is never
 blocked by it. The results are advisory: nobody has run the first scan with a token yet, so its quality gate is a

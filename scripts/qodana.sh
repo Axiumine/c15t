@@ -10,7 +10,8 @@
 # Needs, and refuses to run (exit 1, nothing scanned) without:
 #   QODANA_TOKEN  a Qodana Cloud project token for an Ultimate or Ultimate Plus license. Yarn puts the
 #                 variables of the dotenv file (see env.example) into the environment of every `yarn <script>`,
-#                 so it is enough to have it there; exporting it in the shell works too.
+#                 so it is enough to have it there; exporting it in the shell works too. With neither, and with the
+#                 INFISICAL_* variables set (env.example), it is read from Infisical (scripts/infisical-secret.mjs).
 #   docker        a running Docker daemon: the linter is the image named in qodana.yaml.
 #   qodana        the Qodana CLI, version 2026.2.2 like CI (docs/security-scanning.md says how to install it).
 #   git, tar      to copy the tree (below).
@@ -41,8 +42,19 @@ cd "$root"
 # Collect every missing prerequisite first, so that one run tells you everything that has to be fixed.
 problems=()
 token="${QODANA_TOKEN:-}"
+# No token in the environment, but Infisical is set up: ask it (scripts/infisical-secret.mjs, INFISICAL_* in
+# env.example). The script prints the value and nothing else, and says on stderr why when it cannot.
+if [[ -z "${token//[[:space:]]/}" && -n "${INFISICAL_PROJECT_ID:-}${INFISICAL_CLIENT_ID:-}${INFISICAL_CLIENT_SECRET:-}" ]]; then
+  if ! command -v node >/dev/null 2>&1; then
+    problems+=("node is not installed, so QODANA_TOKEN cannot be read from Infisical.")
+  elif token="$(node scripts/infisical-secret.mjs QODANA_TOKEN)"; then
+    export QODANA_TOKEN="$token"
+  else
+    token=""
+  fi
+fi
 if [[ -z "${token//[[:space:]]/}" ]]; then
-  problems+=("QODANA_TOKEN is empty or not set. Put QODANA_TOKEN=<Qodana Cloud project token> into the dotenv file that Yarn loads (see env.example), or export it in this shell. The Qodana JS linter needs a license token to run at all.")
+  problems+=("QODANA_TOKEN is empty or not set. Put QODANA_TOKEN=<Qodana Cloud project token> into the dotenv file that Yarn loads (see env.example), or export it in this shell, or set the INFISICAL_* variables (env.example) so that it is read from Infisical. The Qodana JS linter needs a license token to run at all.")
 fi
 unset token
 if ! command -v docker >/dev/null 2>&1; then

@@ -18,6 +18,11 @@ their own "Security" heading and name the advisory.
 
 ### Added
 
+- `yarn qodana` can read `QODANA_TOKEN` from [Infisical](https://infisical.com): when the token is not in the
+  environment and `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` and `INFISICAL_PROJECT_ID` are set, `scripts/qodana.sh`
+  runs the new `scripts/infisical-secret.mjs` (Universal Auth through the `@infisical/sdk` devDependency, 5.3.1). The
+  script prints the value and nothing else, and has its own tests in `yarn test:scripts-coverage` (100% coverage). The
+  SDK is loaded only when Infisical is used. See `docs/security-scanning.md`, "Qodana", and `env.example`.
 - Visual regression spec, `e2e/visual.spec.ts`: four dashboard screenshots (login on desktop and phone, the sites list,
   the account page) compared with committed baselines. It has its own Playwright project and script,
   `yarn test:e2e:visual`, and is not part of `yarn test:e2e`, because the dashboard uses system fonts and a baseline is
