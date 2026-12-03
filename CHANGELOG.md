@@ -18,6 +18,11 @@ their own "Security" heading and name the advisory.
 
 ### Added
 
+- `yarn qodana` can read `QODANA_TOKEN` from [Infisical](https://infisical.com): when the token is not in the
+  environment and `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` and `INFISICAL_PROJECT_ID` are set, `scripts/qodana.sh`
+  runs the new `scripts/infisical-secret.mjs` (Universal Auth through the `@infisical/sdk` devDependency, 5.3.1). The
+  script prints the value and nothing else, and has its own tests in `yarn test:scripts-coverage` (100% coverage). The
+  SDK is loaded only when Infisical is used. See `docs/security-scanning.md`, "Qodana", and `env.example`.
 - Visual regression spec, `e2e/visual.spec.ts`: four dashboard screenshots (login on desktop and phone, the sites list,
   the account page) compared with committed baselines. It has its own Playwright project and script,
   `yarn test:e2e:visual`, and is not part of `yarn test:e2e`, because the dashboard uses system fonts and a baseline is
@@ -35,6 +40,9 @@ their own "Security" heading and name the advisory.
 
 ### Security
 
+- Trivy found 19 HIGH `node-tar` 7.5.22 vulnerabilities in `yarn.lock` (Dependabot alert 43, fixed in tar 8.0.0).
+  They are listed in `.trivyignore` until 2027-02-28: `tar` is a lockfile-only dependency of `node-gyp`, which Yarn adds for
+  the macOS-only `fsevents`, and is never installed. Forcing tar 8 would break `node-gyp` (tar 8 changed `extract()`).
 - `minimatch` 11.0.1 to 11.0.8, the `resolutions` pin that covers every copy in the tree (CVE-2026-140008, quadratic
   compile time for a long wildcard pattern; fixed in 11.0.7, and 11.0.8 is the version Dependabot alert #42 names;
   GitHub alerts #40 and #42). It also moves `@isaacs/nonrecursive-glob-match` 1.0.3 to 1.1.0, and the lockfile still

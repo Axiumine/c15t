@@ -39,7 +39,7 @@
     "type-coverage": "node scripts/type-coverage.mjs",
     "fta": "fta .",
     "code-caps": "node scripts/check-code-caps.ts",
-    "test:scripts-coverage": "node --test --experimental-test-coverage --test-coverage-include=scripts/check-code-caps.ts '--test-coverage-include=scripts/code-caps/*.ts' --test-coverage-include=scripts/git-hooks.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 scripts/check-code-caps.test.mjs scripts/git-hooks.test.mjs",
+    "test:scripts-coverage": "node --test --experimental-test-coverage --test-coverage-include=scripts/check-code-caps.ts '--test-coverage-include=scripts/code-caps/*.ts' --test-coverage-include=scripts/git-hooks.mjs --test-coverage-include=scripts/infisical-secret.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 scripts/check-code-caps.test.mjs scripts/git-hooks.test.mjs scripts/infisical-secret.test.mjs",
     "postinstall": "node scripts/git-hooks.mjs install"
   },
   "devDependencies": {
@@ -49,6 +49,7 @@
     "@c15t/cli": "3.2.2",
     "@effect/sql-pg": "4.0.0",
     "@eslint/js": "10.0.1",
+    "@infisical/sdk": "5.3.1",
     "@playwright/test": "1.65.1",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/typescript-checker": "10.1.1",

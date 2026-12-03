@@ -45,10 +45,11 @@ const password = 'throwaway-test-password';
 ```
 
 A suppression without a reason, and a reason such as "false positive", do not pass review. Never suppress a
-rule for a whole directory or with a `.semgrepignore` entry to make the scan green. Today there are eight
-suppressions: six made-up values in test files, and two regular expressions in `scripts/add-spdx-headers.mjs`
+rule for a whole directory or with a `.semgrepignore` entry to make the scan green. Today there are fourteen
+suppressions: ten made-up values in test files, two regular expressions in `scripts/add-spdx-headers.mjs`
 that are built from `.gitignore` and `REUSE.toml` (maintainer-controlled files), matched against repository
-paths. `semgrep --disable-nosem` lists them.
+paths, and two in `scripts/infisical-secret.mjs` (the name `QODANA_TOKEN`, and the call that removes the client
+secret from an error message). `semgrep --disable-nosem` lists them.
 
 ## Trivy
 
@@ -75,7 +76,8 @@ paths. `semgrep --disable-nosem` lists them.
 First upgrade. Otherwise add one line to [`.trivyignore`](../.trivyignore): the ID, then `exp:YYYY-MM-DD`,
 with a comment above it that says why we are not affected. The date is mandatory (`scripts/trivy.sh` refuses
 a line without it) and should be at most 90 days away; when it passes, Trivy fails again and someone has to
-decide. The file has the full rules. It ignores nothing today.
+decide. The file has the full rules. Today it ignores the 19 `node-tar` 7.5.22 findings of `yarn.lock`: the package
+is a lockfile-only dependency of `node-gyp` (through the macOS-only `fsevents`) and is never installed.
 
 ## Qodana
 
@@ -113,6 +115,15 @@ target. "The first run" below says what the maintainer does next.
 - In GitHub: a repository secret named `QODANA_TOKEN` (*Settings, Secrets and variables, Actions*).
 - On a developer machine: `QODANA_TOKEN=...` in the dotenv file that Yarn loads (`env.example` has the line),
   Docker, and the Qodana CLI.
+- Or, on a developer machine, the token kept in [Infisical](https://infisical.com) instead of the dotenv file. When
+  `QODANA_TOKEN` is empty and `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` and `INFISICAL_PROJECT_ID` are set
+  (`env.example`; optional `INFISICAL_ENVIRONMENT`, default `prod`, `INFISICAL_SECRET_PATH`, default `/`, and
+  `INFISICAL_SITE_URL` for a self-hosted server), `scripts/qodana.sh` runs `scripts/infisical-secret.mjs`, which logs
+  in with that Universal Auth machine identity through `@infisical/sdk` and reads the secret `QODANA_TOKEN`. The
+  machine identity needs read access to that one secret and nothing else. A token in the environment always wins, and
+  the script is only started when the Infisical settings are there. It prints the value to the shell variable of
+  `qodana.sh` only: never to the terminal, to a log or to a command line. CI is unchanged: the workflow reads the
+  repository secret.
 
 **One scan and one token for the whole repository.** consent-api, dashboard-api, dashboard-web and the
 packages are all TypeScript, so one linter (`qodana-js`) covers them and one Qodana Cloud project holds the
@@ -186,8 +197,8 @@ yarn qodana                  # scans, writes .qodana/results (git-ignored)
 yarn qodana --show-report    # the same, then serves the HTML report on a local port
 ```
 
-The script stops with a message and exit status 1 when `QODANA_TOKEN` is empty, Docker is not running or the
-CLI is missing. It scans a **copy** of the files git knows about (tracked, plus untracked files that are not
+The script stops with a message and exit status 1 when `QODANA_TOKEN` is empty (and Infisical cannot give it), Docker
+is not running or the CLI is missing. It scans a **copy** of the files git knows about (tracked, plus untracked files that are not
 ignored; your uncommitted changes are in it), as `scripts/trivy.sh` does: the linter container installs the
 dependencies in that copy and reads every file it can see, so your dotenv file and your `node_modules` stay out of
 it. The exit status is the CLI's: 0, 255 for the quality gate, anything else is an error. The first run pulls
