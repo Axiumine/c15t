@@ -59,6 +59,11 @@ their own "Security" heading and name the advisory.
 
 ### Changed
 
+- `yarn install` no longer reports eight of the nine YN0086 peer-dependency problems. `packageExtensions` in the Yarn
+  rc file marks the unused peers of `hono-openapi`, `@standard-community/standard-json`,
+  `@standard-community/standard-openapi` and `@hono/standard-validator` as optional, and gives `type-coverage` the
+  `typescript` peer it forgot. The last one stays: two of those packages ask for `effect` ^3 while `@c15t/backend` uses
+  4.0.0, and a package extension cannot change a peer range.
 - Minor and patch updates of the development and runtime dependencies: better-auth 1.7.14 to 1.7.18 (the password
   hashing code is unchanged; the four exposed endpoints and the options in use are unaffected), Vite 8.3.6, Tailwind CSS
   4.3.4, lucide-react 1.66.0, @tanstack/react-query 5.105.3, @electric-sql/pglite 0.5.15, Biome 2.6.5 (the `$schema`
