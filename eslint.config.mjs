@@ -64,7 +64,6 @@ export default defineConfig([
     '.yarn/',
     // Local tooling directories (git-ignored); .claude/ also holds other git worktrees.
     '.claude/',
-    '.gitnexus/',
     '.playwright-mcp/',
     // Results of `yarn qodana` (SARIF, an HTML report with bundled scripts, logs); git-ignored.
     '.qodana/',

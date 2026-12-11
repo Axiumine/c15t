@@ -34,12 +34,6 @@ pre-commit:
       skip:
         - run: "! command -v shellcheck > /dev/null 2>&1"
       run: shellcheck {staged_files}
-    # Advisory: what the staged change touches in the code graph (docs/quality-gates.md). Never blocks a commit, and
-    # only runs where the optional GitNexus index exists.
-    - name: gitnexus
-      skip:
-        - run: "test ! -f .gitnexus/run.cjs"
-      run: node .gitnexus/run.cjs detect-changes --scope staged --repo . || true
 
 commit-msg:
   jobs:

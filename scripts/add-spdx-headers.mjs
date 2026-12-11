@@ -41,7 +41,6 @@ const ALWAYS_SKIPPED_DIRS = new Set([
   'node_modules',
   'dist',
   '.tsbuild',
-  '.gitnexus',
   '.yarn',
   '.idea',
   '.claude',
