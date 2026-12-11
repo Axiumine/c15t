@@ -19,7 +19,6 @@ blob-report
 !.yarn/versions
 .pnp.*
 *.log
-.gitnexus
 
 # Qodana results of `yarn qodana` (scripts/qodana.sh): SARIF, an HTML report and logs
 .qodana/
