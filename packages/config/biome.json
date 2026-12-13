@@ -16,7 +16,6 @@
       "!**/.stryker-tmp",
       "!**/reports",
       "!**/.claude",
-      "!**/.gitnexus",
       "!**/playwright-report",
       "!**/test-results",
       "!**/*.tsbuildinfo",

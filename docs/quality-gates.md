@@ -11,7 +11,7 @@ seconds instead of after a push. **CI is the authority.** A hook can be skipped 
 
 | Stage | Runs | What | Typical time |
 |---|---|---|---|
-| `git commit` → **pre-commit** (parallel) | on the staged change | `biome check` of the staged files, `spdx:check`, `code-caps`, `shellcheck` of staged `*.sh` (when installed), and an advisory GitNexus `detect-changes` (when the optional index exists; it never blocks) | 2 s |
+| `git commit` → **pre-commit** (parallel) | on the staged change | `biome check` of the staged files, `spdx:check`, `code-caps`, `shellcheck` of staged `*.sh` (when installed) | 2 s |
 | `git commit` → **commit-msg** | on the message | DCO sign-off: a `Signed-off-by: Name <email>` line (`scripts/git-hooks.mjs commit-msg`) | instant |
 | `git push` → **pre-push** (piped: stops at the first failure) | on the whole tree | 1. `typecheck` (`tsc -b`, also writes the declarations the type-aware ESLint rules read) 2. in parallel: `lint` (Biome), `lint:eslint`, `knip`, `type-coverage`, `fta`, `code-caps`, `spdx:check` 3. `test:coverage` (Vitest, 100% statements, branches, functions and lines) 4. `test:scripts-coverage` (the `node:test` suites of `scripts/`, 100%) 5. in parallel: `semgrep`, `trivy` (skipped with a message when the tool is not installed) | 30 s warm, a few minutes cold |
 | `git merge`, `git checkout` → **post-merge**, **post-checkout** | after the fact | a reminder to run `yarn install` when `yarn.lock` changed | instant |
@@ -76,7 +76,6 @@ How to fix a failure of each analyser, and the reasons for its settings, are in 
 | Mutation testing (`yarn mutation`) | **Weekly and by hand, not in the pre-push hook and not a pull-request check.** `.github/workflows/mutation.yml` runs it on the self-hosted runners ([`ci-runners.md`](./ci-runners.md)) on Mondays and on demand. A cold run took about 8 minutes on 32 cores and 41 minutes on an 8 CPU runner with `--concurrency 4`, so it must not block a push or a pull request. It is still a gate: the run fails when the score drops below `thresholds.break` ([below](#the-score-gate)). |
 | Visual regression (`yarn test:e2e:visual`) | **By hand only, not in the pre-push hook and not a pull-request check.** `.github/workflows/visual.yml` (`workflow_dispatch`) makes and verifies the baselines on a GitHub-hosted `ubuntu-24.04` runner ([`ci-runners.md`](./ci-runners.md)). The dashboard uses system fonts, so an image is only valid on the platform that made it, and a hook would compare with images from another machine and fail for everyone. [Details below](#visual-regression-playwright-tohavescreenshot). |
 | FTA `score_cap` | **50**, the upper end of the "OK" band. When the check was added the cap was 65 (36 files scored between 50 and 65); those files were split into smaller modules and the cap was lowered to 50 (CONTRIBUTING.md, "Static analysers"). The worst file now scores about 49, so a change that makes a file worse than 50 must split it. |
-| gitnexus | Stays optional (`.gitnexus/` is not in a clone). The pre-commit hook runs `detect-changes` for the staged change when the index exists and never blocks. |
 | Rules relaxed in ESLint | Listed with their finding counts in `eslint.config.mjs`; none for security rules. Per-line disables carry a reason. |
 
 ## Mutation testing and snapshots
