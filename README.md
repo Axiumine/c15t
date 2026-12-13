@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/logo.svg" alt="c15t Consent Platform logo" width="160" height="160">
+</p>
+
 # c15t Consent Platform
 
 [![CI](https://github.com/Axiumine/c15t/actions/workflows/ci.yml/badge.svg)](https://github.com/Axiumine/c15t/actions/workflows/ci.yml)
