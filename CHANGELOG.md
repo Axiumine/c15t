@@ -46,9 +46,14 @@ their own "Security" heading and name the advisory.
 
 ### Security
 
-- Trivy found 22 HIGH `node-tar` 7.5.22 vulnerabilities in `yarn.lock` (Dependabot alert 43, fixed in tar 8.0.0).
-  They are listed in `.trivyignore` until 2027-02-28: `tar` is a lockfile-only dependency of `node-gyp`, which Yarn adds for
-  the macOS-only `fsevents`, and is never installed. Forcing tar 8 would break `node-gyp` (tar 8 changed `extract()`).
+- Trivy found 22 HIGH `node-tar` 7.5.22 vulnerabilities in `yarn.lock` (23 Dependabot alerts, 43 to 60 and 62 to 66; fixed
+  in tar 8.0.0, one of them in 8.0.2). They were listed in `.trivyignore` because `tar` is a lockfile-only
+  dependency of `node-gyp`, which Yarn adds for the macOS-only `fsevents`, and is never installed. Forcing tar 8 did
+  not work with `node-gyp` 13.1.0 (tar 8 changed `extract()`). `node-gyp` 13.2.0 depends on tar `^8.0.2`, so the lock
+  entry of `node-gyp@npm:latest` was resolved again: `node-gyp` 13.1.0 to 13.2.0, `tar` 7.5.22 to 8.1.8. The 22
+  `.trivyignore` lines are gone, and Trivy and `yarn npm audit` report nothing.
+- `minimatch` 11.0.8 to 11.0.10, the `resolutions` pin (GHSA-3924-r96c-gp9w, low, Dependabot alert 61, affects 11.0.6
+  to 11.0.9). It is a development-tool dependency only, as before.
 - `minimatch` 11.0.1 to 11.0.8, the `resolutions` pin that covers every copy in the tree (CVE-2026-140008, quadratic
   compile time for a long wildcard pattern; fixed in 11.0.7, and 11.0.8 is the version Dependabot alert #42 names;
   GitHub alerts #40 and #42). It also moves `@isaacs/nonrecursive-glob-match` 1.0.3 to 1.1.0, and the lockfile still
