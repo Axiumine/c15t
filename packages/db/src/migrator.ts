@@ -68,18 +68,23 @@ export async function applyMigrations(
 
 /** Adapter for a postgres.js pool. */
 export function postgresExecutor(sql: postgres.Sql): SqlExecutor {
-  const wrap = (runner: postgres.Sql | postgres.TransactionSql): SqlExecutor => ({
-    query: async (text, params = []) =>
-      (await runner.unsafe(text, [...params])) as Record<string, unknown>[],
+  const queryOn =
+    (runner: postgres.Sql | postgres.TransactionSql): SqlExecutor['query'] =>
+    async (text, params = []) =>
+      (await runner.unsafe(text, [...params])) as Record<string, unknown>[];
+  // Inside a transaction a nested one reuses it: `begin` there would open a savepoint.
+  const inside = (tx: postgres.TransactionSql): SqlExecutor => {
+    const executor: SqlExecutor = { query: queryOn(tx), transaction: (run) => run(executor) };
+    return executor;
+  };
+  return {
+    query: queryOn(sql),
     transaction: async <T>(run: (tx: SqlExecutor) => Promise<T>): Promise<T> => {
-      // `begin` exists on the pool only; inside a transaction the same connection is reused.
-      if (!('begin' in runner)) return run(wrap(runner));
       // postgres.js types the result of `begin` as a conditional type that a generic `T` cannot
       // satisfy, so the value leaves the callback through a promise instead of being cast.
       const outcome = Promise.withResolvers<T>();
-      await runner.begin(async (tx) => outcome.resolve(await run(wrap(tx))));
+      await sql.begin(async (tx) => outcome.resolve(await run(inside(tx))));
       return outcome.promise;
     },
-  });
-  return wrap(sql);
+  };
 }

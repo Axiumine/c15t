@@ -37,6 +37,12 @@ class FixedResizeObserver {
 
 globalThis.ResizeObserver = FixedResizeObserver;
 
+// Recharts also measures the element itself, and jsdom does no layout: it reports 0 for both.
+Object.defineProperties(HTMLElement.prototype, {
+  clientWidth: { configurable: true, get: () => 600 },
+  clientHeight: { configurable: true, get: () => 300 },
+});
+
 // Radix and Recharts read these in jsdom; the browser has them natively.
 Element.prototype.scrollIntoView = () => undefined;
 window.scrollTo = () => undefined;
