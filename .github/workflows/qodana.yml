@@ -112,6 +112,7 @@ jobs:
             --output "${RUNNER_TEMP}/${archive}" \
             "https://github.com/JetBrains/qodana-cli/releases/download/v${QODANA_CLI_VERSION}/${archive}"
           echo "${QODANA_CLI_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict -
+          rm -rf "${RUNNER_TEMP:?}/qodana-bin"
           mkdir "${RUNNER_TEMP}/qodana-bin"
           tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}/qodana-bin" qodana
           echo "${RUNNER_TEMP}/qodana-bin" >> "${GITHUB_PATH}"
