@@ -124,6 +124,12 @@ target. "The first run" below says what the maintainer does next.
   the script is only started when the Infisical settings are there. It prints the value to the shell variable of
   `qodana.sh` only: never to the terminal, to a log or to a command line. CI is unchanged: the workflow reads the
   repository secret.
+  `@infisical/sdk` 5.3.1 asks for `zod` ^3, whose last release (3.25.76) has the advisory GHSA-mrhx-c7xc-m3w5 (a fix
+  exists only in 4.6.6). The root `package.json` therefore forces `zod` 4.6.7 for the SDK (`resolutions`,
+  `@infisical/sdk/zod`). The SDK uses a small part of the zod API (`object`, `string`, `literal`, `number`,
+  `discriminatedUnion`, `nativeEnum`, `array`, `union`, `refine`, `parse`), and a run of `scripts/infisical-secret.mjs`
+  against a local stand-in server (login, then the secret) worked with zod 4. Remove the entry when the SDK
+  accepts zod 4 in its own `dependencies`.
 
 **One scan and one token for the whole repository.** consent-api, dashboard-api, dashboard-web and the
 packages are all TypeScript, so one linter (`qodana-js`) covers them and one Qodana Cloud project holds the
