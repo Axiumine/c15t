@@ -112,6 +112,8 @@ their own "Security" heading and name the advisory.
   `${ xs }::text[]` because `sql.array()` is gone. A pool with `prefer-standby` now falls back to a non-standby host, so
   `DATABASE_URL_DASHBOARD_REPLICA` may point at a plain server. `target_session_attrs: 'read-write'` still accepts a hot
   standby on PostgreSQL 14 and later, as it did in 3.4.9: it only looks at `default_transaction_read_only`.
+- The dashboard favicon (`apps/dashboard-web/public/favicon.svg`) uses the brand color `#2563eb`, the color of the
+  project logo in `docs/images/`, instead of `#256abf`.
 
 ## [0.3.0] - 2026-11-02
 
