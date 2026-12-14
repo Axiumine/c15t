@@ -61,6 +61,10 @@ their own "Security" heading and name the advisory.
 
 ### Changed
 
+- Minor and patch updates of 24 dependencies, among them `postgres` 4.1.0 -> 4.2.0, better-auth 1.7.29 -> 1.7.30,
+  hono 4.13.23 -> 4.13.24, Vite 8.3.8 -> 8.4.1 and recharts 3.11.2 -> 3.11.3. The migration runner no longer relies on
+  a transaction having no `begin` (4.2.0 adds one, which opens a savepoint), and the dashboard's test setup gives
+  jsdom elements a size, which recharts now measures.
 - `@c15t/backend` and `@c15t/cli` 3.2.2 -> 3.3.0, `@c15t/schema` 3.1.3 -> 3.2.0. The backend code differs only in its
   version string.
 - `yarn install` no longer reports eight of the nine YN0086 peer-dependency problems. `packageExtensions` in the Yarn
