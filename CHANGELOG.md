@@ -28,6 +28,8 @@ their own "Security" heading and name the advisory.
 
 ### Fixed
 
+- CI: the Semgrep, Trivy and Qodana install steps remove their tool directory in `RUNNER_TEMP` before they create
+  it. A self-hosted runner that kept the directory of an earlier job failed every security scan.
 - `SECURITY.md`, `docs/installation.md` and the release notes now name the minimum `slsa-verifier`, 2.7.0.
   slsa-github-generator v2.1.0 records the provenance in Rekor as a DSSE entry, which older versions cannot read:
   they fail with `unexpected tlog entry type: expected intoto:0.0.2, got dsse:0.0.1`. Every release so far

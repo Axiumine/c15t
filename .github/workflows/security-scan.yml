@@ -41,6 +41,8 @@ jobs:
       - name: Install Semgrep
         run: |
           set -euo pipefail
+          # A persistent runner can still hold the directory of an earlier job.
+          rm -rf "${RUNNER_TEMP:?}/semgrep-venv"
           python3 -m venv "${RUNNER_TEMP}/semgrep-venv"
           "${RUNNER_TEMP}/semgrep-venv/bin/python" -m pip install \
             --disable-pip-version-check --no-input \
@@ -83,6 +85,7 @@ jobs:
             --output "${RUNNER_TEMP}/${archive}" \
             "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${archive}"
           echo "${TRIVY_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict -
+          rm -rf "${RUNNER_TEMP:?}/trivy-bin"
           mkdir "${RUNNER_TEMP}/trivy-bin"
           tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}/trivy-bin" trivy
           echo "${RUNNER_TEMP}/trivy-bin" >> "$GITHUB_PATH"
