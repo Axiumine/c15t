@@ -61,6 +61,8 @@ their own "Security" heading and name the advisory.
 
 ### Changed
 
+- `@c15t/backend` and `@c15t/cli` 3.2.2 -> 3.3.0, `@c15t/schema` 3.1.3 -> 3.2.0. The backend code differs only in its
+  version string.
 - `yarn install` no longer reports eight of the nine YN0086 peer-dependency problems. `packageExtensions` in the Yarn
   rc file marks the unused peers of `hono-openapi`, `@standard-community/standard-json`,
   `@standard-community/standard-openapi` and `@hono/standard-validator` as optional, and gives `type-coverage` the
