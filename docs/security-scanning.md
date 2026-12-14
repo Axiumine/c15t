@@ -76,8 +76,8 @@ secret from an error message). `semgrep --disable-nosem` lists them.
 First upgrade. Otherwise add one line to [`.trivyignore`](../.trivyignore): the ID, then `exp:YYYY-MM-DD`,
 with a comment above it that says why we are not affected. The date is mandatory (`scripts/trivy.sh` refuses
 a line without it) and should be at most 90 days away; when it passes, Trivy fails again and someone has to
-decide. The file has the full rules. Today it ignores the 22 `node-tar` 7.5.22 findings of `yarn.lock`: the package
-is a lockfile-only dependency of `node-gyp` (through the macOS-only `fsevents`) and is never installed.
+decide. The file has the full rules. Today it ignores nothing: the 22 `node-tar` findings it carried were removed
+when `node-gyp` 13.2.0 (the macOS-only `fsevents` pulls it into `yarn.lock`) moved to tar 8.
 
 ## Qodana
 
