@@ -181,7 +181,10 @@ in 2025.x). See <https://www.jetbrains.com/help/qodana/2026.2/monorepo-project.h
   `push-fixes`; all three are off, and the action's attempts to add a reaction to the pull request are
   refused harmlessly.
 - **No cache** (`use-caches: false`), as in every other workflow: slower, and no run reads state that another
-  wrote.
+  wrote. A step before the scan removes `RUNNER_TEMP/qodana` (the action's results and cache directories) to
+  make that true on a self-hosted runner that keeps the temp directory between jobs. Without it a JetBrains
+  Runtime directory left by an earlier job made every scan fail within seconds with `failed to compute Qodana
+  JBR path: failed to find java executable at expected location: /data/cache/qodana-jbr/...`.
 - **The CLI is verified before it runs.** The workflow downloads the Qodana CLI 2026.2.2 archive and checks its
   SHA-256 in a step of its own, then tells the action to use that binary (`use-installed-cli`). The action can
   download the CLI itself with the same checksum, but in its code (`scan/src/utils.ts`, `installCli`) a
