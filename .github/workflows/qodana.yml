@@ -117,6 +117,18 @@ jobs:
           tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}/qodana-bin" qodana
           echo "${RUNNER_TEMP}/qodana-bin" >> "${GITHUB_PATH}"
 
+      # The action's results and cache directories are RUNNER_TEMP/qodana/results and /caches. The CLI keeps the
+      # JetBrains Runtime it needs in the cache (caches/qodana-jbr) and trusts what it finds there. On a
+      # self-hosted runner that kept the directory of an earlier job, every scan then stopped within seconds with
+      # "failed to compute Qodana JBR path: failed to find java executable at expected location: /data/cache/
+      # qodana-jbr/...", before it downloaded anything. With use-caches false nothing here is meant to survive
+      # a job, so the scan starts from an empty directory, and a fresh runner is unaffected.
+      - name: Clear the Qodana state of earlier jobs
+        if: steps.token.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          rm -rf "${RUNNER_TEMP:?}/qodana"
+
       # The action runs that CLI (use-installed-cli), which pulls the linter image named in qodana.yaml (pinned
       # by digest) and runs it in Docker. The action's own commit is pinned by SHA.
       # To update, follow "Update the pins" in docs/security-scanning.md.
