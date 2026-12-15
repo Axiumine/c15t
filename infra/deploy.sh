@@ -258,7 +258,10 @@ svc_do() { # svc_do VERB UNIT: start, stop, restart or reload
   case $INIT in
     systemd) priv "$SYSTEMCTL_BIN" "$1" "$2" ;;
     openrc) priv "$RC_SERVICE_BIN" "${2%.service}" "$1" 9>&- ;;
-    *) priv "$SERVICE_BIN" "${2%.service}" "one$1" 9>&- ;;
+    *)
+      # FreeBSD's onestop exits 1 for a service that is not running ("not running?"): stopping a stopped service is not an error.
+      if [[ $1 == stop ]] && ! svc_running "$2"; then return 0; fi
+      priv "$SERVICE_BIN" "${2%.service}" "one$1" 9>&- ;;
   esac
 }
 svc_start() {
@@ -301,7 +304,7 @@ svc_disable_now() {
     systemd) priv "$SYSTEMCTL_BIN" disable --now "$1"; return ;;
     freebsd)
       if [[ $1 == cloudflare-ips.timer ]]; then return 0; fi   # a file in the periodic directory: deleting it is disabling it
-      priv "$SERVICE_BIN" "$u" onestop || return 1
+      svc_do stop "$1" || return 1
       priv "$SYSRC_BIN" -x "$(rc_var "$u")" || true   # sysrc -x fails when the variable is not there; that is the state we want
       return 0 ;;
   esac
@@ -1342,7 +1345,7 @@ uninstall_nft() {
   fi
   if [[ $INIT == freebsd ]]; then
     # The loaded pf table and rules are left as they are: emptying the table while the rules stay would block every visitor.
-    log "pf: the rules and the table stay loaded until you remove the include of c15t-cloudflare.pf.conf from /etc/pf.conf and run: service pf reload"
+    log "pf: the rules and the table that are loaded stay in the kernel until the next: service pf reload"
   elif ((DRY_RUN)); then
     log "[dry-run] ${SUDO[*]} $NFT_BIN delete table inet c15t_cloudflare   (only when it is loaded)"
   elif command -v "$NFT_BIN" >/dev/null 2>&1 && "${SUDO[@]}" "$NFT_BIN" list table inet c15t_cloudflare >/dev/null 2>&1; then

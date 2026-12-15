@@ -59,7 +59,10 @@ name=\$1 verb=\${2:-}
 case \$verb in
   onestatus) grep -qxF -- "\$name" "$ACTIVE" && exit 0; exit 1 ;;
   onestart) grep -qxF -- "\$name" "$ACTIVE" || echo "\$name" >>"$ACTIVE" ;;
-  onestop) if [[ -z \${FAKE_STOP_NOOP:-} ]]; then grep -vxF -- "\$name" "$ACTIVE" >"$ACTIVE.new" || true; mv "$ACTIVE.new" "$ACTIVE"; fi ;;
+  onestop)
+    # the real one exits 1 for a service that is not running
+    if ! grep -qxF -- "\$name" "$ACTIVE"; then echo "\$name not running?" >&2; exit 1; fi
+    if [[ -z \${FAKE_STOP_NOOP:-} ]]; then grep -vxF -- "\$name" "$ACTIVE" >"$ACTIVE.new" || true; mv "$ACTIVE.new" "$ACTIVE"; fi ;;
 esac
 STANDIN
 cat >"$BIN/sysrc" <<STANDIN
@@ -250,6 +253,11 @@ chk "second uninstall: exit 0, nothing changes, no stop, no reload" '((RC == 0))
 installed_host
 run_deploy uninstall --remove-cloudflare --purge-config
 chk "--remove-cloudflare and --purge-config: real_ip, pf files and env files are removed; pf itself is left loaded" '((RC == 0)) && [[ ! -e $T/usr/local/etc/nginx/conf.d/cloudflare-realip.conf && ! -e $T/usr/local/etc/pf.d/c15t-cloudflare.table && ! -e $T/usr/local/etc/pf.d/c15t-cloudflare.pf.conf && ! -e $T/usr/local/etc/c15t-platform/consent-api.env ]] && has "service pf reload" && ! called "pfctl"'
+
+installed_host
+: >"$ACTIVE"
+run_deploy uninstall
+chk "uninstall when the services are not running (install ran, no deploy did): exit 0, no onestop for a stopped service, everything removed" '((RC == 0)) && ! called "onestop" && [[ ! -e $T/usr/local/etc/rc.d/c15t-consent-api && ! -e $T/opt/c15t-platform ]] && ! grep -q c15t "$RCCONF"'
 
 installed_host
 mkdir -p "$T/etc"
