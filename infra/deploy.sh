@@ -105,6 +105,7 @@
 #   C15T_NODE_BIN             the node the services run, default /usr/bin/node (its major version is checked)
 #   YARN_BIN, NGINX_BIN, SYSTEMCTL_BIN, RC_SERVICE_BIN, RC_UPDATE_BIN, SERVICE_BIN, SYSRC_BIN, PFCTL_BIN, CURL_BIN,
 #   GIT_BIN, NFT_BIN, USERADD_BIN, ADDUSER_BIN, ADDGROUP_BIN, PW_BIN   tool names or paths
+#   PF_CONF                   FreeBSD: default $C15T_ROOT/etc/pf.conf; uninstall --remove-cloudflare stops while it includes the rules file
 #
 # Host and port are read from the env files and never guessed: CONSENT_API_HOST and CONSENT_API_PORT
 # from consent-api.env, DASHBOARD_API_HOST and DASHBOARD_API_PORT from dashboard-api.env. Both files
@@ -164,6 +165,7 @@ SERVICE_BIN=${SERVICE_BIN:-service}
 SYSRC_BIN=${SYSRC_BIN:-sysrc}
 PFCTL_BIN=${PFCTL_BIN:-pfctl}
 PW_BIN=${PW_BIN:-pw}
+PF_CONF=${PF_CONF:-$C15T_ROOT/etc/pf.conf}
 PLAN_ONLY=0
 SKIP_MIGRATE=0
 PURGE_CONFIG=0
@@ -590,7 +592,7 @@ preflight() {
   log "node ${want:-unchecked (no .nvmrc)}; source $C15T_SRC_DIR; app dir $APP_DIR"
   load_endpoints   # fail before building anything if an address or port is missing or invalid
   [[ -e $C15T_NGINX_DIR/$NGINX_CONF_D/cloudflare-realip.conf ]] ||
-    log "$C15T_NGINX_DIR/$NGINX_CONF_D/cloudflare-realip.conf is missing: cloudflare-ips.service writes it after the switch (it runs from current/)"
+    log "$C15T_NGINX_DIR/$NGINX_CONF_D/cloudflare-realip.conf is missing: the Cloudflare refresh (cloudflare-ips) writes it after the switch (it runs from current/)"
 }
 
 # bootstrap_realip: the first deploy has no conf.d/cloudflare-realip.conf yet. cloudflare-ips.service
@@ -974,7 +976,7 @@ prepare_freebsd_nginx() {
   for d in "$NGINX_CONF_D" snippets sites-available sites-enabled; do
     if [[ -d $C15T_NGINX_DIR/$d ]]; then continue; fi
     priv install -d -m 0755 -- "$C15T_NGINX_DIR/$d"
-    log "created $C15T_NGINX_DIR/$d"
+    if ((DRY_RUN)); then log "[dry-run] would create $C15T_NGINX_DIR/$d"; else log "created $C15T_NGINX_DIR/$d"; fi
   done
   if ! "${SUDO[@]}" grep -qE "^[[:space:]]*include[[:space:]]+(.*/)?$NGINX_CONF_D/" "$C15T_NGINX_DIR/nginx.conf" 2>/dev/null; then
     warn "$C15T_NGINX_DIR/nginx.conf does not include $NGINX_CONF_D/. Add these two lines inside its http { } block, or nginx never reads the upstreams and the dashboard vhost: include $NGINX_CONF_D/*.conf; include sites-enabled/*;"
@@ -1048,7 +1050,7 @@ do_install() {
       log "kept, never overwritten: $f"
     else
       priv install -m 0600 -o "$env_user" -g "$env_group" /dev/null "$f"
-      log "created $f (empty, mode 0600): fill it in before the first deploy"
+      if ((DRY_RUN)); then log "[dry-run] would create $f (empty, mode 0600)"; else log "created $f (empty, mode 0600): fill it in before the first deploy"; fi
     fi
   done
   if script_is_init && [[ ! -d $C15T_PERIODIC_DIR ]]; then priv install -d -m 0755 -- "$C15T_PERIODIC_DIR"; fi
@@ -1073,15 +1075,16 @@ do_install() {
     if [[ -e $dest || -L $dest ]]; then
       warn "$dest differs from $f (edited by you, or left by an older release). It is replaced; the previous copy is kept as $dest.c15t-saved. Changes belong in a drop-in: $hint"
       priv cp -p -- "$dest" "$dest.c15t-saved"
-      if script_is_init; then priv chmod 0644 -- "$dest.c15t-saved"; fi   # OpenRC and rc.d list every executable file in the directory as a service
+      if script_is_init; then priv chmod -- 0644 "$dest.c15t-saved"; fi   # OpenRC and rc.d list every executable file in the directory as a service
     fi
     priv install -m "$mode" -- "$f" "$dest"
-    log "installed $dest"
+    if ((DRY_RUN)); then log "[dry-run] would install $dest"; else log "installed $dest"; fi
     changed=1
   done
   if ((changed)); then svc_daemon_reload; fi
   svc_enable "${SERVICE_UNITS[@]}"
   svc_enable_timer
+  if ((DRY_RUN)); then log "dry run: nothing was changed"; return 0; fi
   log "installed. Next: 1. fill in $ENV_CONSENT and $ENV_DASHBOARD (docs/configuration.md)"
   log "                2. prepare the database (docs/database-setup.md)"
   log "                3. run infra/deploy.sh (the first deploy installs the nginx snippets and starts the services)"
@@ -1176,6 +1179,14 @@ uninstall_preflight() {
     fi
   fi
   if ((!KEEP_NFT_UNIT)); then UNINSTALL_UNITS+=(c15t-cloudflare-nft.service); fi
+  # pf.conf includes the rules file: deleting the file would make every `service pf reload` and every boot fail with "failed to include file".
+  if ((REMOVE_CLOUDFLARE)) && [[ $INIT == freebsd ]] && [[ -r $PF_CONF ]] && grep -qF -- "$C15T_NFT_DIR/c15t-cloudflare.pf.conf" "$PF_CONF"; then
+    if ((DRY_RUN)); then
+      warn "$PF_CONF still includes $C15T_NFT_DIR/c15t-cloudflare.pf.conf: a real run stops here"
+    else
+      die "$PF_CONF still includes $C15T_NFT_DIR/c15t-cloudflare.pf.conf, and deleting that file would make pf fail to load. Remove the include line from $PF_CONF, run: service pf reload, then run uninstall --remove-cloudflare again. Nothing was changed."
+    fi
+  fi
   for u in "${UNINSTALL_UNITS[@]}"; do if unit_file_exists "$u"; then have_units=1; fi; done
   if ((have_units)) && ! command -v "$(init_ctl)" >/dev/null 2>&1; then
     if ((DRY_RUN)); then
@@ -1190,7 +1201,7 @@ uninstall_preflight() {
   if ((REMOVE_CLOUDFLARE)); then
     log "--remove-cloudflare: ports 80 and 443 stop being limited to Cloudflare, and nginx stops restoring the visitor IP from CF-Connecting-IP, for EVERY site on this host"
   else
-    log "the Cloudflare real_ip file and nftables allowlist are not removed: other sites on this host may rely on them (--remove-cloudflare removes them)"
+    log "the Cloudflare real_ip file and $(cf_firewall_name) allowlist are not removed: other sites on this host may rely on them (--remove-cloudflare removes them)"
   fi
 }
 
@@ -1308,6 +1319,8 @@ uninstall_services() {
   svc_daemon_reload || warn "systemctl daemon-reload failed; run it by hand"
   svc_reset_failed "${present[@]}"
 }
+
+cf_firewall_name() { if [[ $INIT == freebsd ]]; then printf pf; else printf nftables; fi; }
 
 # cf_firewall_files: the allowlist files the refresh writes: one nftables file, or the pf table and the pf rules.
 cf_firewall_files() {
@@ -1439,7 +1452,11 @@ uninstall_report() {
   if ((${#KEPT_CLOUDFLARE[@]})); then
     log "  the Cloudflare files, because other sites on this host may rely on them (infra/deploy.sh uninstall --remove-cloudflare removes them):"
     for f in "${KEPT_CLOUDFLARE[@]}"; do log "    $f"; done
-    log "    kept means: nginx still restores the visitor IP from Cloudflare, and ports 80 and 443 stay limited to Cloudflare while the nftables table is loaded (and, with c15t-cloudflare-nft.service, after a reboot)."
+    if [[ $INIT == freebsd ]]; then
+      log "    kept means: nginx still restores the visitor IP from Cloudflare, and ports 80 and 443 stay limited to Cloudflare while the pf rules are loaded (and after a reboot, while /etc/pf.conf includes them)."
+    else
+      log "    kept means: nginx still restores the visitor IP from Cloudflare, and ports 80 and 443 stay limited to Cloudflare while the nftables table is loaded (and, with c15t-cloudflare-nft.service, after a reboot)."
+    fi
     log "    The refresh timer is gone, so these lists are no longer updated: Cloudflare adds ranges now and then, and a missing range blocks real visitors. Keep them current yourself, or remove them when no site needs them."
   fi
   if ((SAW_UFW_SCRIPT)); then log "  ufw rules you created from cloudflare-ufw.sh: ufw status numbered, then ufw delete"; fi

@@ -197,7 +197,7 @@ done
 bare_host
 unset C15T_INIT
 SYSTEMCTL_BIN=no-such-systemctl C15T_HOST_OS=Linux run_deploy install --dry-run
-chk "C15T_INIT unset and no systemctl: OpenRC is picked (init.d, not systemd)" '((RC == 0)) && has "installed $T/etc/init.d/c15t-consent-api" && no_forbidden'
+chk "C15T_INIT unset and no systemctl: OpenRC is picked (init.d, not systemd)" '((RC == 0)) && has "would install $T/etc/init.d/c15t-consent-api" && ! has "installed $T/etc" && no_forbidden'
 C15T_INIT=bogus run_deploy install --dry-run
 chk "C15T_INIT=bogus is refused" '((RC != 0)) && has "C15T_INIT must be systemd, openrc or freebsd"'
 

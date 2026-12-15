@@ -96,6 +96,13 @@ for a in "\$@"; do
 done
 exec /bin/rm "\${args[@]}"
 STANDIN
+# FreeBSD's chmod reads a "--" after the mode as a file name; this one fails the same way.
+cat >"$BIN/chmod" <<STANDIN
+#!/usr/bin/env bash
+echo "chmod \$*" >>"$CALLS"
+if [[ \${2:-} == -- ]]; then echo "chmod: --: No such file or directory" >&2; exit 1; fi
+exec /bin/chmod "\$@"
+STANDIN
 for tool in pw pfctl; do printf '#!/usr/bin/env bash\necho "%s $*" >>"%s"\n' "$tool" "$CALLS" >"$BIN/$tool"; done
 for tool in systemctl rc-service rc-update nft useradd userdel adduser deluser psql dropdb pg_dump yarn curl git sudo; do
   printf '#!/usr/bin/env bash\necho "%s $*" >>"%s"\nexit 1\n' "$tool" "$FORBIDDEN" >"$BIN/$tool"
@@ -219,7 +226,7 @@ done
 bare_host
 unset C15T_INIT
 run_deploy install --dry-run
-chk "C15T_INIT unset on FreeBSD: freebsd is picked, with the /usr/local/etc paths" '((RC == 0)) && has "installed $T/usr/local/etc/rc.d/c15t-consent-api" && no_forbidden'
+chk "C15T_INIT unset on FreeBSD: freebsd is picked, with the /usr/local/etc paths" '((RC == 0)) && has "would install $T/usr/local/etc/rc.d/c15t-consent-api" && ! has "installed $T/usr" && no_forbidden'
 C15T_HOST_OS=Linux run_deploy install --dry-run
 chk "C15T_INIT unset on another system: not freebsd (systemd, which is not installed on this host tree)" '((RC != 0)) && has "is this a systemd host?" && ! has "FreeBSD"'
 
@@ -244,6 +251,18 @@ chk "second uninstall: exit 0, nothing changes, no stop, no reload" '((RC == 0))
 installed_host
 run_deploy uninstall --remove-cloudflare --purge-config
 chk "--remove-cloudflare and --purge-config: real_ip, pf files and env files are removed; pf itself is left loaded" '((RC == 0)) && [[ ! -e $T/usr/local/etc/nginx/conf.d/cloudflare-realip.conf && ! -e $T/usr/local/etc/pf.d/c15t-cloudflare.table && ! -e $T/usr/local/etc/pf.d/c15t-cloudflare.pf.conf && ! -e $T/usr/local/etc/c15t-platform/consent-api.env ]] && has "service pf reload" && ! called "pfctl"'
+
+installed_host
+mkdir -p "$T/etc"
+echo "include \"$T/usr/local/etc/pf.d/c15t-cloudflare.pf.conf\"" >"$T/etc/pf.conf"
+before=$(snap "$T")
+run_deploy uninstall --remove-cloudflare
+chk "--remove-cloudflare while pf.conf still includes the rules file: stops first, changes nothing, says what to do" '((RC != 0)) && [[ $(snap "$T") == "$before" ]] && has "still includes" && has "service pf reload" && has "Nothing was changed"'
+run_deploy uninstall --remove-cloudflare --dry-run
+chk "the same with --dry-run: a warning, exit 0" '((RC == 0)) && has "a real run stops here"'
+: >"$T/etc/pf.conf"
+run_deploy uninstall --remove-cloudflare
+chk "after the include line is gone from pf.conf the same command succeeds and removes the pf files" '((RC == 0)) && [[ ! -e $T/usr/local/etc/pf.d/c15t-cloudflare.table && ! -e $T/usr/local/etc/pf.d/c15t-cloudflare.pf.conf ]]'
 
 installed_host
 rm "$T/usr/local/etc/rc.d/c15t-dashboard-api"
