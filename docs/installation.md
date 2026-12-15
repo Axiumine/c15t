@@ -54,7 +54,7 @@ health checks, a login through the nginx dashboard vhost and the Cloudflare refr
 
 ## Requirements
 
-- A Linux server with systemd, nginx 1.25.1 or newer (RHEL 9 installs 1.20: `sudo dnf module enable nginx:1.26` first; the examples use the Debian and Ubuntu `/etc/nginx` layout; see "Then, once" below for others), `bash` 4.4 or newer, `flock`, `tar`, `curl`, `sudo` (or root). nginx must be running when you deploy (`systemctl enable --now nginx`; Fedora and Alpine install it stopped), because the switch reloads it.
+- A Linux server with systemd (OpenRC on Alpine, or a FreeBSD server: see "Supported distributions"), nginx 1.25.1 or newer (RHEL 9 installs 1.20: `sudo dnf module enable nginx:1.26` first; the examples use the Debian and Ubuntu `/etc/nginx` layout; see "Then, once" below for others), `bash` 4.4 or newer, `flock`, `tar`, `curl`, `sudo` (or root). nginx must be running when you deploy (`systemctl enable --now nginx`; Fedora and Alpine install it stopped), because the switch reloads it.
   `install` also needs `install`, `cp` and `cmp` (coreutils and diffutils) and `useradd`, and stops with `missing tool: <name>` when one is absent.
   A minimal Fedora or RHEL image has no `cmp` (`dnf install diffutils`). On Alpine see "Alpine Linux" below.
 - Node.js 26 at `/usr/bin/node`, and Yarn 4 through Corepack: `npm install -g corepack && corepack enable`.
