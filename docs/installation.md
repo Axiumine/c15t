@@ -35,6 +35,8 @@ behind nginx (decisions.md D7).
 ## Requirements
 
 - A Linux server with systemd, nginx 1.25.1 or newer (the examples use the Debian and Ubuntu `/etc/nginx` layout; see "Then, once" below for others), `bash` 4.4 or newer, `flock`, `tar`, `curl`, `sudo` (or root).
+  `install` also needs `install`, `cp` and `cmp` (coreutils and diffutils) and `useradd`, and stops with `missing tool: <name>` when one is absent.
+  A minimal Fedora or RHEL image has no `cmp` (`dnf install diffutils`). Alpine Linux is not supported: it has no systemd (`install` stops with `missing tool: systemctl`) and no `bash` by default.
 - Node.js 26 at `/usr/bin/node`, and Yarn 4 through Corepack: `npm install -g corepack && corepack enable`.
   The build downloads the dependencies from the npm registry, pinned by `yarn.lock`.
 - A PostgreSQL database prepared as described in [database-setup.md](./database-setup.md), reachable from the server.
@@ -136,8 +138,10 @@ Then, once:
    ```
    If your `/etc/nginx` has no `sites-available` and `sites-enabled` (they are a Debian and Ubuntu convention), copy
    the file to `/etc/nginx/conf.d/c15t-dashboard.conf` and skip the `ln`. First check that `nginx.conf` contains
-   `include /etc/nginx/conf.d/*.conf;`: `deploy.sh` needs that directory loaded for `c15t-upstreams.conf` too. (The
-   RHEL family and Fedora ship it; if your nginx uses another directory, add the include.) `uninstall` does not
+   `include /etc/nginx/conf.d/*.conf;` **inside the `http { }` block**: `deploy.sh` needs that directory loaded for
+   `c15t-upstreams.conf` too, and an `upstream` is not allowed anywhere else (`nginx -t` fails with `"upstream"
+   directive is not allowed here`). The RHEL family and Fedora ship it that way; if your nginx uses another
+   directory, add the include in `http { }`. (Alpine's `nginx.conf` includes `conf.d` at the top level and `http.d` inside `http`.) `uninstall` does not
    remove that copy; delete it before you run `uninstall` (step 2 of "Uninstall"), or `nginx -t` fails and it puts
    everything back.
 3. Add each website ([adding-a-website.md](./adding-a-website.md)): its vhost gets `set $c15t_site <siteKey>;` and `include snippets/c15t.conf;`.
@@ -305,7 +309,8 @@ Also delete the `pg_hba` entries for the two roles from the Patroni configuratio
 | `uninstall`: `a deploy ... is running and holds .../.deploy.lock` | Wait for the deploy to finish, then run it again. |
 | `uninstall`: `<unit> is running, but its unit file is not in ...` | The service was started from a unit file somewhere else. Stop it (`systemctl stop <unit>`) or point `C15T_SYSTEMD_DIR` at the directory that holds its unit file, then run `uninstall` again. Nothing was changed. |
 | `uninstall`: `<path> is a regular file, not a link to sites-available` | You copied the dashboard vhost into `sites-enabled` instead of linking it. `uninstall` never deletes it, because it may be your only copy: move or remove it yourself, then run `uninstall` again. |
-| `uninstall`: `kept the contents of ...` | `C15T_APP_DIR` holds none of the files `deploy.sh` creates, so it was left alone. Use the same value you used for the deploy. |
+| `uninstall`: `kept the contents of ...` | `C15T_APP_DIR` holds files, but none of those `deploy.sh` creates, so it was left alone. Use the same value you used for the deploy. (A directory that `install` made and no deploy filled is empty: `uninstall` says so and removes it.) |
+| `install`: `missing tool: <name>` | Install the package that provides it: `diffutils` for `cmp`, `shadow-utils` or `passwd` for `useradd`, `systemd` for `systemctl`. |
 | `DRY_RUN must be 0 or 1` | Use `--dry-run`, or `DRY_RUN=1`. Words such as `true` are refused on purpose: they would run the command for real. |
 | `uninstall`: `could not stop and disable <unit>` | `/opt` and the unit files are still in place. Look at `systemctl status <unit>`, fix it, run `uninstall` again (the nginx files are already gone; that step is skipped). |
 | `refusing to uninstall: C15T_APP_DIR ... ` | The variable points at a path that is too short or relative. Use the same value you used for the deploy. |
