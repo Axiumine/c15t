@@ -114,6 +114,11 @@ their own "Security" heading and name the advisory.
   standby on PostgreSQL 14 and later, as it did in 3.4.9: it only looks at `default_transaction_read_only`.
 - The dashboard favicon (`apps/dashboard-web/public/favicon.svg`) uses the brand color `#2563eb`, the color of the
   project logo in `docs/images/`, instead of `#256abf`.
+- The dashboard theme uses the brand color too: `--primary` (both color schemes) and the light `--link` in
+  `apps/dashboard-web/src/styles.css` are `#2563eb` instead of `#256abf`. White text on it has a contrast of 5.17:1,
+  and it has 4.90:1 on the page background (WCAG AA needs 4.5:1). The hover shades and the dark `--link` are unchanged.
+  The three visual baselines that show a primary button (`login-light`, `login-phone-dark`, `account-dark`) were made
+  again for it.
 
 ## [0.3.0] - 2026-11-02
 
