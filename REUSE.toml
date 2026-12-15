@@ -38,6 +38,7 @@ path = [
   "**/*.png",
   "**/*.lock",
   "**/*.service",
+  "infra/openrc/*",
   "**/*.timer",
   "**/.gitignore",
   "**/.trivyignore",

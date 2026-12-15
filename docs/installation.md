@@ -12,7 +12,7 @@ this page is the install path, plus the part the other documents do not cover: r
 
 The convention is a signed source tarball plus one script, `infra/deploy.sh`, which has the sub-commands
 `install`, a plain deploy, `rollback` and `uninstall`. Each one accepts `--dry-run`, which prints every step and
-changes nothing. There is no Docker image and no distribution package: the platform runs as two systemd services
+changes nothing. There is no Docker image and no distribution package: the platform runs as two services (systemd, or OpenRC on Alpine)
 behind nginx (decisions.md D7).
 
 ## What goes where
@@ -20,7 +20,7 @@ behind nginx (decisions.md D7).
 | On the host | Created by | `uninstall` |
 |---|---|---|
 | `/opt/c15t-platform/` (`releases/`, `current`, `previous`, `deploy.log`, `.deploy.lock`) | `install` creates the directory, `deploy` fills it | removed |
-| `/etc/systemd/system/` units: `c15t-consent-api.service`, `c15t-dashboard-api.service`, `cloudflare-ips.service`, `cloudflare-ips.timer` | `install` | stopped, disabled, removed |
+| `/etc/systemd/system/` units (OpenRC: see the note below the table): `c15t-consent-api.service`, `c15t-dashboard-api.service`, `cloudflare-ips.service`, `cloudflare-ips.timer` | `install` | stopped, disabled, removed |
 | `/etc/systemd/system/c15t-cloudflare-nft.service` (loads the allowlist at boot) | `install` copies it, you enable it | **kept** while `c15t-cloudflare.nft` exists, removed with `--remove-cloudflare` |
 | nginx `conf.d/c15t-upstreams.conf` and `snippets/c15t.conf`, `c15t-dashboard-headers.conf`, `c15t-dashboard-locations.conf` | `deploy` | removed |
 | nginx `conf.d/cloudflare-realip.conf` | `cloudflare-ips.service` | **kept** (host-wide), removed with `--remove-cloudflare` |
@@ -32,16 +32,65 @@ behind nginx (decisions.md D7).
 | PostgreSQL: schemas `c15t` and `app`, roles `c15t_api` and `dashboard` | you ([database-setup.md](./database-setup.md)) | **never touched** |
 | `include snippets/c15t.conf;` lines in your website vhosts | you | **you remove them first** (see "Uninstall") |
 
+With OpenRC (Alpine) the same things have other names: the units are the scripts `c15t-consent-api`, `c15t-dashboard-api` and
+`c15t-cloudflare-nft` in `/etc/init.d`, the weekly timer is the script `/etc/periodic/weekly/c15t-cloudflare-ips` (crond runs it),
+the nginx files are in `/etc/nginx/http.d` instead of `conf.d`, and `/etc/c15t-platform` and the env files belong to root. See
+"Alpine Linux" below.
+
+## Supported distributions
+
+| Distribution | Init system | Status |
+|---|---|---|
+| Debian, Ubuntu | systemd | The reference layout: the examples in these documents use its `/etc/nginx` (`sites-available`, `snippets`) |
+| Fedora | systemd | Tested in a container: Fedora 45 (systemd 262, nginx 1.30, Node 26.15, PostgreSQL 18), the whole life cycle. Not tested: SELinux in enforcing mode, firewalld, a reboot |
+| RHEL, Rocky Linux, AlmaLinux | systemd | Expected to work like Fedora. Not tested |
+| Alpine Linux | OpenRC | Tested in a container: Alpine 3.25 (OpenRC 0.64, nginx 1.30, Node 26.15, PostgreSQL 17), the whole life cycle. Not tested: a reboot and the boot order. A weaker sandbox than systemd, see "Alpine Linux" |
+| Other Linux with systemd and nginx | systemd | Should work if the requirements below are met. Not tested |
+| Other init systems (runit, s6, SysV) | none | Not supported |
+
+"Tested" means: `install`, a first deploy with a real build and migrations, a second deploy, `rollback`, `uninstall`, the
+health checks, a login through the nginx dashboard vhost and the Cloudflare refresh. A report for another distribution is welcome (see issue #12).
+
 ## Requirements
 
-- A Linux server with systemd, nginx 1.25.1 or newer (the examples use the Debian and Ubuntu `/etc/nginx` layout; see "Then, once" below for others), `bash` 4.4 or newer, `flock`, `tar`, `curl`, `sudo` (or root).
+- A Linux server with systemd, nginx 1.25.1 or newer (the examples use the Debian and Ubuntu `/etc/nginx` layout; see "Then, once" below for others), `bash` 4.4 or newer, `flock`, `tar`, `curl`, `sudo` (or root). nginx must be running when you deploy (`systemctl enable --now nginx`; Fedora and Alpine install it stopped), because the switch reloads it.
   `install` also needs `install`, `cp` and `cmp` (coreutils and diffutils) and `useradd`, and stops with `missing tool: <name>` when one is absent.
-  A minimal Fedora or RHEL image has no `cmp` (`dnf install diffutils`). Alpine Linux is not supported: it has no systemd (`install` stops with `missing tool: systemctl`) and no `bash` by default.
+  A minimal Fedora or RHEL image has no `cmp` (`dnf install diffutils`). On Alpine see "Alpine Linux" below.
 - Node.js 26 at `/usr/bin/node`, and Yarn 4 through Corepack: `npm install -g corepack && corepack enable`.
   The build downloads the dependencies from the npm registry, pinned by `yarn.lock`.
 - A PostgreSQL database prepared as described in [database-setup.md](./database-setup.md), reachable from the server.
 - To verify a release: `cosign` 3.x, `sha256sum` (GNU coreutils), optionally `slsa-verifier` 2.7.0 or later
   (older versions cannot read the provenance and fail with `unexpected tlog entry type: expected intoto:0.0.2, got dsse:0.0.1`).
+
+## Distribution notes
+
+### Fedora and RHEL
+
+- nginx is installed stopped. Run `sudo systemctl enable --now nginx` before the first deploy: the switch reloads nginx, and `deploy.sh` stops before the build when it is not running.
+- Node 26 at `/usr/bin/node` is not in the Fedora repositories (Node 22 was when this was tested). With the tarball from nodejs.org install `libatomic` (`dnf install libatomic`), and link `node`, `npm`, `corepack` and `yarn` into `/usr/bin`: `sudo` resets `PATH` to `secure_path`, which does not include `/opt`.
+- If `/tmp` is mounted `noexec`, the build fails with `permission denied: tsc` (Yarn runs a shim from its temporary directory). Set `TMPDIR` to a directory on a file system that allows execution before you run `deploy.sh`.
+- A local PostgreSQL from the package needs `scram-sha-256` lines in `pg_hba.conf` for the two roles ([database-setup.md](./database-setup.md)).
+- The persistent include for the allowlist goes into `/etc/sysconfig/nftables.conf`, not `/etc/nftables.conf` ([nginx.md](./nginx.md)).
+- **Not tested, so check them on a host with SELinux enforcing** (`getenforce`): nginx needs `httpd_can_network_connect` (`sudo setsebool -P httpd_can_network_connect 1`) or a `http_port_t` label on the two upstream ports to reach the services; a Node installed outside `/usr/bin` needs the `bin_t` label for systemd to start it (`semanage fcontext`, then `restorecon`); run `restorecon -R /opt/c15t-platform` after a deploy if a label is wrong, and read `ausearch -m avc -ts recent` when a service or nginx is refused. If firewalld runs, it must allow ports 80 and 443 as well; the Cloudflare allowlist is a separate nftables table.
+
+### Alpine Linux
+
+`deploy.sh` finds OpenRC by itself (no `systemctl`, but `rc-service`); `C15T_INIT=openrc` forces it.
+
+```bash
+apk add openrc busybox-openrc bash curl nginx nodejs npm sudo     # sudo or doas; add postgresql17 for a local database, nftables for the allowlist
+npm install -g corepack && corepack enable
+rc-update add nginx default && rc-service nginx start             # the switch reloads nginx
+```
+
+Busybox is enough for the rest (`flock`, `install`, `cmp`, `mv -T`, `tar`); GNU coreutils are not needed. `busybox-openrc` provides the `crond` and `syslog` services (it is part of `alpine-base`; a Docker image lacks it). With `doas`, set `C15T_SUDO=doas`.
+
+- **Layout.** Alpine's `nginx.conf` includes `/etc/nginx/http.d` inside `http { }` and `/etc/nginx/conf.d` at the top level, where an `upstream` is refused. So `deploy.sh` and the Cloudflare refresh use `http.d` when there is no `conf.d` (`C15T_NGINX_CONF_D` overrides). There is no `sites-available`: copy `infra/nginx/dashboard.conf` to `/etc/nginx/http.d/c15t-dashboard.conf` and remove that copy yourself before `uninstall`.
+- **Services.** `/etc/init.d/c15t-consent-api` and `c15t-dashboard-api` run as user `c15t` under `supervise-daemon` (restart on exit, at most 10 times in 2 minutes). Use `rc-service c15t-consent-api status|restart`. Output goes to syslog: `grep c15t-consent-api /var/log/messages`.
+- **Weekly refresh.** `/etc/periodic/weekly/c15t-cloudflare-ips`, run by crond (Saturday 03:00 in the stock crontab). `install` enables and starts crond. The first deploy runs the script once. Its output is not mailed anywhere: run it by hand to see it.
+- **Allowlist after a reboot.** `rc-update add c15t-cloudflare-nft default` loads the table at boot (after the `nftables` service, when that runs). Alpine's stock `/etc/nftables.nft` already includes `/etc/nftables.d/*.nft`, so enabling the `nftables` service is the alternative. **Do not enable `nftables` before you have added accept rules for SSH, 80 and 443 to that file**: its stock ruleset drops new inbound connections, and you lock yourself out.
+- **A weaker sandbox.** OpenRC cannot do what the systemd units do: no `ProtectSystem`, `PrivateTmp`, system call filter or hidden `/etc/c15t-platform`. What stays: a non-root user without capabilities and with `no_new_privs`, `umask` 0077, and env files that only root can read (`/etc/c15t-platform` and the files in it belong to root, and the init scripts read them as root; the service cannot). On Alpine a compromised service is held back only by the file permissions of its user ([security-model.md](./security-model.md)).
+- **Uninstall** also leaves crond enabled (it is host-wide). It prints `deluser c15t` and `delgroup c15t` instead of `userdel`.
 
 ## Get and verify a release
 
@@ -129,7 +178,7 @@ one level deep, a `C15T_SERVICES` entry that does not start with `c15t-`, and a 
 
 Then, once:
 
-1. Create the first admin ([getting-started.md](./getting-started.md), "2. Database": `yarn admin:create --email you@example.com`, run from the source tree).
+1. Create the first admin ([getting-started.md](./getting-started.md), "2. Database": `yarn admin:create --email you@example.com`). Run it from `/opt/c15t-platform/current`, which has the installed dependencies after the first deploy (an unpacked tarball does not), with `DATABASE_URL_DASHBOARD`, `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` exported.
 2. Add the dashboard vhost and test nginx ([nginx.md](./nginx.md)):
    ```bash
    sudo cp infra/nginx/dashboard.conf /etc/nginx/sites-available/c15t-dashboard.conf   # edit the per-host lines
@@ -149,7 +198,7 @@ Then, once:
 
 ## Setting up by hand
 
-`infra/deploy.sh install` (step 1 of "Install") runs steps 1 to 3 of the list below for you. The same commands by hand:
+`infra/deploy.sh install` (step 1 of "Install") runs steps 1 to 3 of the list below for you. The same commands by hand (for systemd; on Alpine let `install` do it, because the init scripts, the `adduser` call and the root-owned env files differ):
 
 One-time setup on the server (files are in `infra/`):
 
@@ -179,7 +228,7 @@ infra/deploy.sh
 
 The first `infra/deploy.sh` also starts `cloudflare-ips.service` once, because the real_ip file `cloudflare-realip.conf` is still missing and the unit runs its script from `current/`, which only exists after the first switch. So do not start that unit by hand before the first deploy. The unit creates `/etc/nftables.d` itself. After the first deploy, install the dashboard vhost and test nginx (see [nginx.md](./nginx.md)), and read there how to keep the firewall allowlist across reboots.
 
-The database must already exist ([getting-started.md](./getting-started.md), "2. Database") when you run the first deploy, because it runs the migrations. The first admin is created like in [getting-started.md](./getting-started.md), "2. Database", from a checkout, with `DATABASE_URL_DASHBOARD`, `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` exported (the CLI needs only these three).
+The database must already exist ([getting-started.md](./getting-started.md), "2. Database") when you run the first deploy, because it runs the migrations. The first admin is created like in [getting-started.md](./getting-started.md), "2. Database", from `/opt/c15t-platform/current` (a checkout works too, once `yarn install` has run in it), with `DATABASE_URL_DASHBOARD`, `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` exported (the CLI needs only these three).
 
 ## Upgrade
 
@@ -277,7 +326,7 @@ host-wide: other websites on the same server may rely on them.
    ```
    A unit you edited and `install` replaced is left as `/etc/systemd/system/<unit>.c15t-saved`; delete it when you
    no longer need it.
-   Also remove the `include "/etc/nftables.d/*.nft"` line from `/etc/nftables.conf` if you added it, and any `ufw`
+   Also remove the `include "/etc/nftables.d/*.nft"` line from `/etc/nftables.conf` (`/etc/sysconfig/nftables.conf` on Fedora and RHEL, `/etc/nftables.nft` on Alpine) if you added it, and the empty directories `/etc/nginx/snippets` and `/etc/nftables.d` if nothing else uses them, and any `ufw`
    rules you created from `cloudflare-ufw.sh` (`ufw status numbered`, then `ufw delete <n>`).
 
 ### Removing the data (optional, irreversible)

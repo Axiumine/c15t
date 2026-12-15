@@ -1,0 +1,44 @@
+#!/sbin/openrc-run
+# shellcheck shell=sh disable=SC2034
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Axiumine
+
+# Loads the origin lock-down (nftables table inet c15t_cloudflare) again at every boot. OpenRC counterpart of
+# infra/systemd/c15t-cloudflare-nft.service.
+#
+# update-cloudflare-ips.sh writes /etc/nftables.d/c15t-cloudflare.nft and, with CF_NFT_APPLY=1, loads it into
+# the running kernel. The kernel forgets it at a reboot, and until the weekly refresh runs again ports 80 and
+# 443 would be open to everyone: anyone could reach the origin directly and forge CF-Connecting-IP and
+# CF-IPCountry (docs/decisions.md D7). This service closes that gap.
+#
+#   rc-update add c15t-cloudflare-nft default     # once, after the first CF_NFT_APPLY=1 run
+#
+# It loads after the nftables service when that runs (Alpine's stock /etc/nftables.nft starts with `flush ruleset`,
+# and ends with an include of /etc/nftables.d/*.nft, so restarting nftables loads the file again). It does NOT
+# need nftables: starting that service would load Alpine's stock ruleset, which drops all new input (SSH included)
+# except what the ruleset allows. Add your own accept rules before you enable the nftables service.
+
+description="Load the Cloudflare origin allowlist (nftables table inet c15t_cloudflare)"
+
+nft_file=/etc/nftables.d/c15t-cloudflare.nft
+
+depend() {
+	use nftables
+	before net
+}
+
+start() {
+	if [ ! -f "$nft_file" ]; then
+		einfo "$nft_file does not exist yet: nothing to load"
+		return 0
+	fi
+	ebegin "Loading $nft_file"
+	nft -f "$nft_file"
+	eend $?
+}
+
+stop() {
+	# The table is already gone when nftables flushed the ruleset.
+	nft delete table inet c15t_cloudflare >/dev/null 2>&1
+	return 0
+}

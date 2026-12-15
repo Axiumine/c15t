@@ -34,9 +34,12 @@
 #                                   (file:// is accepted only together with --out-dir)
 #   CF_FIREWALL_PORTS               default "80,443"
 #   EXTRA_ALLOW                     extra CIDRs for the firewall only (monitoring, office), comma or space separated
-#   NGINX_CONF_DIR, NFT_DIR, UFW_FILE   output locations (UFW_FILE=- prints the ufw script to stdout)
-#   NFT_CONF                        default /etc/nftables.conf (only read, to see whether it includes NFT_DIR)
-#   NGINX_BIN, SYSTEMCTL, NFT_BIN, CURL_BIN
+#   NGINX_CONF_DIR, NFT_DIR, UFW_FILE   output locations (UFW_FILE=- prints the ufw script to stdout).
+#                                   NGINX_CONF_DIR defaults to /etc/nginx/conf.d, or /etc/nginx/http.d when there is no
+#                                   conf.d but an http.d (Alpine: its conf.d include is outside http { }, where real_ip is refused)
+#   NFT_CONF                        default /etc/nftables.conf, or /etc/nftables.nft on Alpine (only read, to see whether it includes NFT_DIR)
+#   C15T_INIT                       systemd or openrc; default systemd when systemctl exists, openrc when only rc-service does
+#   NGINX_BIN, SYSTEMCTL, RC_SERVICE, RC_UPDATE, NFT_BIN, CURL_BIN
 #
 # The nftables rule drops every other source on those ports. Loopback is allowed. Check that your
 # own access (monitoring, LAN hosts, a CDN other than Cloudflare) is covered before --apply-nft.
@@ -55,10 +58,18 @@ CF_NFT_APPLY=${CF_NFT_APPLY:-0}
 CF_RELOAD=${CF_RELOAD:-1}
 NGINX_BIN=${NGINX_BIN:-nginx}
 SYSTEMCTL=${SYSTEMCTL:-systemctl}
+RC_SERVICE=${RC_SERVICE:-rc-service}
+RC_UPDATE=${RC_UPDATE:-rc-update}
 NFT_BIN=${NFT_BIN:-nft}
 CURL_BIN=${CURL_BIN:-curl}
-NFT_CONF=${NFT_CONF:-/etc/nftables.conf}
-NFT_UNIT=c15t-cloudflare-nft.service   # infra/systemd: loads the table again at boot
+if [[ -z ${NFT_CONF:-} ]]; then
+  if [[ ! -e /etc/nftables.conf && -e /etc/nftables.nft ]]; then NFT_CONF=/etc/nftables.nft; else NFT_CONF=/etc/nftables.conf; fi
+fi
+case ${C15T_INIT:-auto} in
+  systemd | openrc) INIT=$C15T_INIT ;;
+  *) if command -v "$SYSTEMCTL" >/dev/null 2>&1 || ! command -v "$RC_SERVICE" >/dev/null 2>&1; then INIT=systemd; else INIT=openrc; fi ;;
+esac
+NFT_UNIT=c15t-cloudflare-nft.service   # infra/systemd: loads the table again at boot (infra/openrc/c15t-cloudflare-nft)
 MIN_V4=${CF_MIN_V4:-5}     # Cloudflare publishes about 15 IPv4 and 7 IPv6 ranges; fewer means a bad answer
 MIN_V6=${CF_MIN_V6:-3}
 
@@ -88,7 +99,9 @@ if [[ -n $OUT_DIR ]]; then
   CF_RELOAD=0
   CF_NFT_APPLY=0
 else
-  NGINX_CONF_DIR=${NGINX_CONF_DIR:-/etc/nginx/conf.d}
+  if [[ -z ${NGINX_CONF_DIR:-} ]]; then
+    if [[ ! -d /etc/nginx/conf.d && -d /etc/nginx/http.d ]]; then NGINX_CONF_DIR=/etc/nginx/http.d; else NGINX_CONF_DIR=/etc/nginx/conf.d; fi
+  fi
   NFT_DIR=${NFT_DIR:-/etc/nftables.d}
   UFW_FILE=${UFW_FILE:-/etc/c15t-platform/cloudflare-ufw.sh}
 fi
@@ -173,7 +186,7 @@ render_nft() {
   ports=${ports//,/, }
   printf '%s\n' "# Managed by infra/nginx/update-cloudflare-ips.sh. Do not edit by hand." \
     "# Load: nft -f $NFT_FILE   (replaces the table atomically; loading it twice is fine)" \
-    "# After a reboot: systemctl enable --now $NFT_UNIT, or include this directory from $NFT_CONF" \
+    "# After a reboot: $(enable_hint), or include this directory from $NFT_CONF" \
     "table inet c15t_cloudflare" \
     "delete table inet c15t_cloudflare" \
     "table inet c15t_cloudflare {" \
@@ -249,10 +262,21 @@ install_or_die() {
 # nftables.conf includes a file from NFT_DIR.
 nft_is_persistent() {
   local includes=""
-  if "$SYSTEMCTL" is-enabled --quiet "$NFT_UNIT" 2>/dev/null; then return 0; fi
+  if [[ $INIT == openrc ]]; then
+    local runlevel
+    runlevel=$("$RC_UPDATE" show default 2>/dev/null || true)   # captured first: grep -q would SIGPIPE rc-update under pipefail
+    if grep -qw -- "${NFT_UNIT%.service}" <<<"$runlevel"; then return 0; fi
+    # An include line is only read when the nftables service runs at boot (Alpine's stock /etc/nftables.nft has one).
+    grep -qw nftables <<<"$runlevel" || return 1
+  elif "$SYSTEMCTL" is-enabled --quiet "$NFT_UNIT" 2>/dev/null; then
+    return 0
+  fi
   if [[ -r $NFT_CONF ]]; then includes=$(grep -E '^[[:space:]]*include[[:space:]]' "$NFT_CONF" || true); fi
   [[ $includes == *"$NFT_DIR/"* ]]
 }
+
+reload_nginx() { if [[ $INIT == openrc ]]; then "$RC_SERVICE" nginx reload; else "$SYSTEMCTL" reload nginx; fi; }
+enable_hint() { if [[ $INIT == openrc ]]; then printf 'rc-update add %s default' "${NFT_UNIT%.service}"; else printf 'systemctl enable %s' "$NFT_UNIT"; fi; }
 
 show_change() { # DEST NEW
   if [[ -f $1 ]]; then
@@ -312,7 +336,7 @@ if ((INSTALLED)); then
       if ((had_old)); then mv -f "$backup" "$REALIP_FILE"; else rm -f "$REALIP_FILE"; fi
       die "nginx -t rejected the new config; restored the previous $REALIP_FILE"
     fi
-    "$SYSTEMCTL" reload nginx || die "nginx reload failed (the new config passed nginx -t)"
+    reload_nginx || die "nginx reload failed (the new config passed nginx -t)"
     log "nginx reloaded"
   fi
 else
@@ -330,7 +354,7 @@ if [[ $CF_NFT == 1 ]]; then
     "$NFT_BIN" -f "$NFT_FILE" || die "nft -f $NFT_FILE failed"
     log "nftables table c15t_cloudflare loaded"
     nft_is_persistent ||
-      log "WARNING: the table is gone after a reboot, and ports $CF_FIREWALL_PORTS are open to everyone until this runs again. Fix once: systemctl enable $NFT_UNIT (or add: include \"$NFT_DIR/*.nft\" to $NFT_CONF)"
+      log "WARNING: the table is gone after a reboot, and ports $CF_FIREWALL_PORTS are open to everyone until this runs again. Fix once: $(enable_hint) (or add: include \"$NFT_DIR/*.nft\" to $NFT_CONF)"
   fi
 fi
 

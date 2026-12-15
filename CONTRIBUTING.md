@@ -145,6 +145,9 @@ yarn commands):
 - `infra/test/uninstall.test.sh` runs `infra/deploy.sh install` and `uninstall` against a temporary directory
   tree, with stand-ins for `systemctl`, `nginx`, `nft` and `useradd`. It needs no Docker, no root and no
   network. CI runs it and the previous script.
+- `infra/test/openrc.test.sh` does the same for the OpenRC side (Alpine Linux): `install` and `uninstall` with
+  stand-ins for `rc-service`, `rc-update`, `adduser`, `addgroup`, `nginx` and `nft`, and a check of the scripts in
+  `infra/openrc/` (one env loader in all three, no `eval`, a value is read as text). CI runs it too.
 - `infra/test/nginx-snippet.test.sh` checks the real nginx snippets (`c15t.conf`, the dashboard locations
   and headers) against a throwaway nginx container. It needs Docker Compose, `curl` and `ss`. The container
   is test-only: production has no Docker.
@@ -328,7 +331,7 @@ guaranteed time. Vulnerability reports follow the response targets in [`SECURITY
    only in `src/env.ts`, no hard-coded address or port, the SPDX header on new files, domain names
    (`site`, `siteKey`, `member`, `consent`, `subject`).
 6. *Infrastructure.* A change in `infra/` ran the matching script from "Testing changes to `infra/`", and a
-   change in `deploy.sh install` or `uninstall` keeps `infra/test/uninstall.test.sh` in step.
+   change in `deploy.sh install` or `uninstall` keeps `infra/test/uninstall.test.sh` and `infra/test/openrc.test.sh` in step.
 7. *Dependencies and workflows.* A new dependency has an exact version pin, an AGPL-compatible license and an
    updated `yarn.lock`. A new GitHub Action is pinned by its full commit SHA, and a workflow asks for the
    least permissions that it needs.

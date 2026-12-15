@@ -54,6 +54,7 @@ jobs:
       - name: Test the infra scripts
         run: |
           bash infra/test/uninstall.test.sh
+          bash infra/test/openrc.test.sh
           bash infra/test/update-cloudflare-ips.test.sh
 
   # The static analysers of docs/quality-gates.md that Biome and tsc do not cover. Each is a yarn script

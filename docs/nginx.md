@@ -15,7 +15,7 @@ Files in `infra/nginx/`, and where they end up:
 
 | Source | Installed as | Who installs it |
 |---|---|---|
-| `upstreams.conf.tmpl` | `conf.d/c15t-upstreams.conf` (rendered) | `deploy.sh` |
+| `upstreams.conf.tmpl` | `conf.d/c15t-upstreams.conf` (rendered; `http.d` on Alpine, which has no `conf.d` inside `http { }`) | `deploy.sh` |
 | `c15t.conf` | `snippets/c15t.conf` | `deploy.sh` |
 | `dashboard-headers.conf` | `snippets/c15t-dashboard-headers.conf` | `deploy.sh` |
 | `dashboard-locations.conf` | `snippets/c15t-dashboard-locations.conf` | `deploy.sh` |
@@ -56,8 +56,8 @@ real_ip_recursive off;
 
 The same run writes the firewall allowlist, `/etc/nftables.d/c15t-cloudflare.nft` (table `inet c15t_cloudflare`: only Cloudflare, loopback and `EXTRA_ALLOW` reach ports 80 and 443). It is **not loaded** until you ask for it: check that your own access (monitoring, LAN hosts) is covered (`EXTRA_ALLOW`), then add `CF_NFT_APPLY=1` to `/etc/c15t-platform/cloudflare-ips.env`. The kernel forgets the table at a reboot, and until the next weekly run ports 80 and 443 would be open to everyone. So **after the first `CF_NFT_APPLY=1` run**, make it persistent once, in one of two ways:
 
-- `sudo systemctl enable --now c15t-cloudflare-nft.service` (shipped in `infra/systemd/`, loads the table at every boot and whenever `nftables.service` restarts), or
-- add `include "/etc/nftables.d/*.nft"` as the last line of `/etc/nftables.conf`.
+- `sudo systemctl enable --now c15t-cloudflare-nft.service` (shipped in `infra/systemd/`, loads the table at every boot and whenever `nftables.service` restarts; on Alpine: `rc-update add c15t-cloudflare-nft default`, from `infra/openrc/`), or
+- add `include "/etc/nftables.d/*.nft"` as the last line of `/etc/nftables.conf` (`/etc/sysconfig/nftables.conf` on Fedora and RHEL, `/etc/nftables.nft` on Alpine).
 
 The script warns on every `CF_NFT_APPLY=1` run while neither is in place. For ufw, set `CF_UFW=1` (or pass `--ufw`): it writes a script of `ufw allow` lines and never runs it.
 
