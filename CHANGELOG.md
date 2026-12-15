@@ -117,7 +117,8 @@ their own "Security" heading and name the advisory.
 - The dashboard theme uses the brand color too: `--primary` (both color schemes) and the light `--link` in
   `apps/dashboard-web/src/styles.css` are `#2563eb` instead of `#256abf`. White text on it has a contrast of 5.17:1,
   and it has 4.90:1 on the page background (WCAG AA needs 4.5:1). The hover shades and the dark `--link` are unchanged.
-  The four visual baselines in `e2e/__screenshots__/` were made again for it.
+  The three visual baselines that show a primary button (`login-light`, `login-phone-dark`, `account-dark`) were made
+  again for it.
 
 ## [0.3.0] - 2026-11-02
 
