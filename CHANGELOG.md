@@ -50,9 +50,18 @@ their own "Security" heading and name the advisory.
   of "kept the contents ... Is C15T_APP_DIR the directory you deployed to?".
 - `install` needs `cmp` and `useradd` (or `adduser`) and stops with `missing tool: <name>`. The Requirements say so.
 - The nginx step now says the `conf.d` include must be inside `http { }`.
+- `deploy.sh` checks before the build that `TMPDIR` (or `/tmp`) allows running programs. On a `noexec` file system
+  the build used to stop about ten seconds in with `permission denied: tsc`. `missing tool: <name>` says so when
+  `deploy.sh` itself runs under `sudo`, where `PATH` is `secure_path` (no `/usr/local/bin` on the RHEL family).
+- RHEL family: tested on Rocky Linux 9.9 and AlmaLinux 10.3 containers. `docs/installation.md` and `README.md` say
+  which nginx, Node and PostgreSQL modules to enable, correct the SELinux notes (the `http_port_t` label alone does not
+  let nginx reach the upstreams; `httpd_can_network_connect` does), and say not to run `sudo infra/deploy.sh`.
 
 ### Fixed
 
+- `update-cloudflare-ips.sh` restored the previous real-IP file with `mv` from a temporary directory when `nginx -t`
+  rejected the new one. On SELinux that keeps the `tmp_t` label, which nginx cannot read; it now writes the file next
+  to its destination like every other write.
 - `uninstall` on busybox (`rm` without `--one-file-system`) deleted nothing below `releases/` and failed. It now checks
   `/proc/mounts` for a mount below `releases/` instead.
 - CI: the Semgrep, Trivy and Qodana install steps remove their tool directory in `RUNNER_TEMP` before they create

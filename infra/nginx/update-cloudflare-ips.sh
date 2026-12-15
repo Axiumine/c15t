@@ -333,7 +333,8 @@ if ((INSTALLED)); then
   if [[ $CF_RELOAD == 1 ]]; then
     if ! "$NGINX_BIN" -t 2>"$work/nginx-test.log"; then
       cat "$work/nginx-test.log" >&2
-      if ((had_old)); then mv -f "$backup" "$REALIP_FILE"; else rm -f "$REALIP_FILE"; fi
+      # install_file, not mv: a file moved back from /tmp keeps its tmp_t label on SELinux, which nginx cannot read.
+      if ((had_old)); then install_file "$backup" "$REALIP_FILE" 0644 || log "could not restore the previous $REALIP_FILE"; else rm -f "$REALIP_FILE"; fi
       die "nginx -t rejected the new config; restored the previous $REALIP_FILE"
     fi
     reload_nginx || die "nginx reload failed (the new config passed nginx -t)"

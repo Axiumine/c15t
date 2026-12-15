@@ -649,6 +649,36 @@ mkdir -p "$T/opt/c15t-platform"
 run_deploy uninstall --dry-run
 chk "dry run on an empty /opt/c15t-platform: creates no lock file" '((RC == 0)) && [[ -z $(ls -A "$T/opt/c15t-platform") ]]'
 
+# --- preflight helpers, taken out of deploy.sh: the noexec probe and the sudo hint
+# (the probe runs in a user namespace with a tmpfs mounted noexec; skipped where unshare cannot do that)
+helpers=$WORK/preflight-helpers.sh
+{
+  printf 'log() { printf "%%s\n" "$*"; }\nwarn() { log "WARNING: $*"; }\ndie() { log "ERROR: $*"; exit 1; }\n'
+  sed -n '/^missing_tool_hint() {/,/^}/p;/^check_tmp_exec() {/,/^}/p' "$DEPLOY"
+} >"$helpers"
+probe() { # probe DRY_RUN: run check_tmp_exec with TMPDIR on a noexec tmpfs
+  unshare -rm bash -c 'set -euo pipefail; . "$1"; DRY_RUN=$2; mkdir -p "$3"; mount -t tmpfs -o noexec tmpfs "$3"; TMPDIR=$3 check_tmp_exec; echo "returned 0"' _ "$helpers" "$1" "$WORK/noexec-$1" 2>&1
+}
+if unshare -rm true 2>/dev/null; then
+  RC=0
+  OUT=$(probe 0) || RC=$?
+  chk "noexec TMPDIR: a real deploy stops before the build and names TMPDIR" '((RC != 0)) && has "does not allow running programs" && has "Set TMPDIR" && has "Nothing was changed"'
+  RC=0
+  OUT=$(probe 1) || RC=$?
+  chk "noexec TMPDIR: a dry run warns and goes on" '((RC == 0)) && has "WARNING" && has "A real deploy stops here" && has "returned 0"'
+else
+  echo "skip noexec TMPDIR checks (no user namespaces here)"
+fi
+RC=0
+OUT=$(TMPDIR=$WORK bash -c 'set -euo pipefail; . "$1"; DRY_RUN=0; check_tmp_exec; echo "returned 0"' _ "$helpers" 2>&1) || RC=$?
+chk "a TMPDIR that allows execution: the probe passes and leaves no file behind" '((RC == 0)) && has "returned 0" && ! compgen -G "$WORK/c15t-exec.*" >/dev/null'
+RC=0
+OUT=$(env -u SUDO_USER bash -c '. "$1"; missing_tool_hint' _ "$helpers" 2>&1) || RC=$?
+chk "missing tool: no sudo hint when deploy.sh does not run under sudo" '((RC == 0)) && [[ -z $OUT ]]'
+RC=0
+OUT=$(SUDO_USER=alice bash -c '. "$1"; missing_tool_hint' _ "$helpers" 2>&1) || RC=$?
+chk "missing tool: under sudo the message says to run deploy.sh as your own user" '((RC == 0)) && has "secure_path" && has "your own user"'
+
 echo
 echo "$pass passed, $fail failed"
 ((fail == 0))

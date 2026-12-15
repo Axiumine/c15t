@@ -455,13 +455,37 @@ is_git_tree() {
   command -v "$GIT_BIN" >/dev/null 2>&1 && "$GIT_BIN" -C "$C15T_SRC_DIR" rev-parse --git-dir >/dev/null 2>&1
 }
 
+# missing_tool_hint: appended to "missing tool: x" when deploy.sh itself runs under sudo. sudo replaces PATH with its
+# secure_path, which on Fedora and the RHEL family has no /usr/local/bin, where `npm install -g corepack` puts yarn.
+missing_tool_hint() {
+  [[ -n ${SUDO_USER:-} ]] || return 0
+  printf ' (deploy.sh runs under sudo, which resets PATH to secure_path; run it as your own user, it calls sudo itself, or link the tool into /usr/bin)'
+}
+
+# check_tmp_exec: Yarn runs shims (tsc and others) from its temporary directory. When that directory is on a
+# file system mounted noexec, the build stops about ten seconds in with "permission denied: tsc". Find out first.
+check_tmp_exec() {
+  local dir=${TMPDIR:-/tmp} probe
+  probe=$(mktemp "$dir/c15t-exec.XXXXXX" 2>/dev/null) || return 0   # an unwritable directory fails elsewhere, with its own message
+  printf '#!/bin/sh\nexit 0\n' >"$probe"
+  chmod 0700 "$probe"
+  if "$probe" 2>/dev/null; then
+    rm -f -- "${probe:?}"
+    return 0
+  fi
+  rm -f -- "${probe:?}"
+  local msg="$dir does not allow running programs (mounted noexec?), so the build would stop with \"permission denied: tsc\". Set TMPDIR to a directory on a file system that allows it."
+  if ((DRY_RUN)); then warn "$msg A real deploy stops here."; else die "$msg Nothing was changed."; fi
+}
+
 preflight() {
   local want node node_major
   ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4))) || die "bash 4.4 or newer is required"
   local tool
   for tool in tar flock "$CURL_BIN" "$YARN_BIN"; do
-    command -v "$tool" >/dev/null 2>&1 || die "missing tool: $tool"
+    command -v "$tool" >/dev/null 2>&1 || die "missing tool: $tool$(missing_tool_hint)"
   done
+  check_tmp_exec
   [[ -d $C15T_SRC_DIR ]] || die "source directory not found: $C15T_SRC_DIR"
   [[ -d $C15T_NGINX_DIR/$NGINX_CONF_D ]] || die "$C15T_NGINX_DIR/$NGINX_CONF_D does not exist (is nginx installed?)"
   [[ -d $C15T_NGINX_DIR/snippets ]] || priv mkdir -p -- "$C15T_NGINX_DIR/snippets"

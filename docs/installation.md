@@ -43,7 +43,7 @@ the nginx files are in `/etc/nginx/http.d` instead of `conf.d`, and `/etc/c15t-p
 |---|---|---|
 | Debian, Ubuntu | systemd | The reference layout: the examples in these documents use its `/etc/nginx` (`sites-available`, `snippets`) |
 | Fedora | systemd | Tested in a container: Fedora 45 (systemd 262, nginx 1.30, Node 26.15, PostgreSQL 18), the whole life cycle. Not tested: SELinux in enforcing mode, firewalld, a reboot |
-| RHEL, Rocky Linux, AlmaLinux | systemd | Expected to work like Fedora. Not tested |
+| RHEL, Rocky Linux, AlmaLinux | systemd | Tested in containers: Rocky Linux 9.9 (systemd 252, nginx 1.26 from the module, Node 26, PostgreSQL 18) and AlmaLinux 10.3 (systemd 257, nginx 1.26, Node 26, PostgreSQL 18), the whole life cycle, the Cloudflare allowlist next to firewalld. Not tested: SELinux in enforcing mode, a reboot, Red Hat Enterprise Linux itself (these two are its binary-compatible rebuilds) |
 | Alpine Linux | OpenRC | Tested in a container: Alpine 3.25 (OpenRC 0.64, nginx 1.30, Node 26.15, PostgreSQL 17), the whole life cycle. Not tested: a reboot and the boot order. A weaker sandbox than systemd, see "Alpine Linux" |
 | Other Linux with systemd and nginx | systemd | Should work if the requirements below are met. Not tested |
 | Other init systems (runit, s6, SysV) | none | Not supported |
@@ -53,7 +53,7 @@ health checks, a login through the nginx dashboard vhost and the Cloudflare refr
 
 ## Requirements
 
-- A Linux server with systemd, nginx 1.25.1 or newer (the examples use the Debian and Ubuntu `/etc/nginx` layout; see "Then, once" below for others), `bash` 4.4 or newer, `flock`, `tar`, `curl`, `sudo` (or root). nginx must be running when you deploy (`systemctl enable --now nginx`; Fedora and Alpine install it stopped), because the switch reloads it.
+- A Linux server with systemd, nginx 1.25.1 or newer (RHEL 9 installs 1.20: `sudo dnf module enable nginx:1.26` first; the examples use the Debian and Ubuntu `/etc/nginx` layout; see "Then, once" below for others), `bash` 4.4 or newer, `flock`, `tar`, `curl`, `sudo` (or root). nginx must be running when you deploy (`systemctl enable --now nginx`; Fedora and Alpine install it stopped), because the switch reloads it.
   `install` also needs `install`, `cp` and `cmp` (coreutils and diffutils) and `useradd`, and stops with `missing tool: <name>` when one is absent.
   A minimal Fedora or RHEL image has no `cmp` (`dnf install diffutils`). On Alpine see "Alpine Linux" below.
 - Node.js 26 at `/usr/bin/node`, and Yarn 4 through Corepack: `npm install -g corepack && corepack enable`.
@@ -67,11 +67,18 @@ health checks, a login through the nginx dashboard vhost and the Cloudflare refr
 ### Fedora and RHEL
 
 - nginx is installed stopped. Run `sudo systemctl enable --now nginx` before the first deploy: the switch reloads nginx, and `deploy.sh` stops before the build when it is not running.
-- Node 26 at `/usr/bin/node` is not in the Fedora repositories (Node 22 was when this was tested). With the tarball from nodejs.org install `libatomic` (`dnf install libatomic`), and link `node`, `npm`, `corepack` and `yarn` into `/usr/bin`: `sudo` resets `PATH` to `secure_path`, which does not include `/opt`.
-- If `/tmp` is mounted `noexec`, the build fails with `permission denied: tsc` (Yarn runs a shim from its temporary directory). Set `TMPDIR` to a directory on a file system that allows execution before you run `deploy.sh`.
-- A local PostgreSQL from the package needs `scram-sha-256` lines in `pg_hba.conf` for the two roles ([database-setup.md](./database-setup.md)).
-- The persistent include for the allowlist goes into `/etc/sysconfig/nftables.conf`, not `/etc/nftables.conf` ([nginx.md](./nginx.md)).
-- **Not tested, so check them on a host with SELinux enforcing** (`getenforce`): nginx needs `httpd_can_network_connect` (`sudo setsebool -P httpd_can_network_connect 1`) or a `http_port_t` label on the two upstream ports to reach the services; a Node installed outside `/usr/bin` needs the `bin_t` label for systemd to start it (`semanage fcontext`, then `restorecon`); run `restorecon -R /opt/c15t-platform` after a deploy if a label is wrong, and read `ausearch -m avc -ts recent` when a service or nginx is refused. If firewalld runs, it must allow ports 80 and 443 as well; the Cloudflare allowlist is a separate nftables table.
+- Node 26 at `/usr/bin/node`:
+  - Fedora has Node 22 only. Rocky Linux 9 has a `nodejs:26` module (`sudo dnf module enable nodejs:26`); AlmaLinux 10 has Node 22 and 24 only.
+  - Where it is missing, take the tarball from nodejs.org, install `libatomic` (`dnf install libatomic`, else `error while loading shared libraries: libatomic.so.1`), and link `node`, `npm`, `corepack` and `yarn` into `/usr/bin`: `sudo` resets `PATH` to `secure_path`, which does not include `/opt`.
+  - `npm install -g corepack` on RHEL puts `corepack` and `yarn` in `/usr/local/bin`, which is not in `secure_path` either. Run `infra/deploy.sh` as your own user (it calls `sudo` itself), not as `sudo infra/deploy.sh`, or it stops with `missing tool: yarn`.
+- nginx 1.25.1 or newer: RHEL 9 installs nginx 1.20, where `http2 on;` is an unknown directive. `sudo dnf module enable nginx:1.26` before `dnf install nginx` (nginx 1.22 and 1.24 are too old; AlmaLinux 10 and Fedora are fine).
+- PostgreSQL from the distribution: RHEL 9 has the modules 15, 16 and 18 (no 17), RHEL 10 has 16 and 18. `sudo dnf module enable postgresql:18` (RHEL 9), `sudo dnf install postgresql-server`, `sudo postgresql-setup --initdb`, `sudo systemctl enable --now postgresql`. It needs `scram-sha-256` lines in `pg_hba.conf` for the two roles ([database-setup.md](./database-setup.md)).
+- If `/tmp` is mounted `noexec`, the build fails with `permission denied: tsc` (Yarn runs a shim from its temporary directory). `deploy.sh` now checks this before the build and stops with the fix; set `TMPDIR` to a directory on a file system that allows execution.
+- The persistent include for the allowlist goes into `/etc/sysconfig/nftables.conf`, not `/etc/nftables.conf` ([nginx.md](./nginx.md)). firewalld can run beside it: the allowlist is its own nftables table, and a `firewall-cmd --reload` or a firewalld restart leaves it in place. Port 80 and 443 stay closed to everyone until firewalld allows them (`sudo firewall-cmd --permanent --add-service=http --add-service=https`, then `--reload`); the allowlist then lets only Cloudflare through.
+- **SELinux enforcing is not tested** (the containers run on a kernel without SELinux; the points below come from reading `selinux-policy-targeted` with `sesearch`, so check them with `getenforce` on a real host):
+  - nginx needs the boolean `httpd_can_network_connect` to reach the two upstream ports: `sudo setsebool -P httpd_can_network_connect 1`. Labelling the ports `http_port_t` is not enough: `httpd_t` may connect to `http_port_t` only when `httpd_can_network_relay` or `httpd_graceful_shutdown` is on, and both are off by default. (Port 4200 already has another label, `shellinaboxd_port_t`.)
+  - systemd runs the services as `unconfined_service_t` when `node` is a `bin_t` or `usr_t` file, which `/usr/bin/node` and files under `/opt` are by default. A Node under a home directory (`user_home_t`) or `/var/lib` (`var_lib_t`) cannot be started by systemd: move it, or relabel it (`semanage fcontext -a -t bin_t '<path>(/.*)?'`, then `restorecon -R <path>`).
+  - Run `restorecon -R /opt/c15t-platform /etc/c15t-platform` if a label is wrong after a deploy, and read `ausearch -m avc -ts recent` when a service or nginx is refused.
 
 ### Alpine Linux
 
@@ -324,6 +331,7 @@ host-wide: other websites on the same server may rely on them.
    sudo rm /etc/nginx/sites-available/c15t-dashboard.conf     # your per-host copy of the dashboard vhost
    sudo rm -r /etc/c15t-platform                              # if you did not use --purge-config and no longer need the secrets
    ```
+   systemd keeps `/var/lib/systemd/timers/stamp-cloudflare-ips.timer`, the time the weekly refresh last ran; it is harmless; `sudo rm` it if you want it gone.
    A unit you edited and `install` replaced is left as `/etc/systemd/system/<unit>.c15t-saved`; delete it when you
    no longer need it.
    Also remove the `include "/etc/nftables.d/*.nft"` line from `/etc/nftables.conf` (`/etc/sysconfig/nftables.conf` on Fedora and RHEL, `/etc/nftables.nft` on Alpine) if you added it, and the empty directories `/etc/nginx/snippets` and `/etc/nftables.d` if nothing else uses them, and any `ufw`
@@ -360,6 +368,9 @@ Also delete the `pg_hba` entries for the two roles from the Patroni configuratio
 | `uninstall`: `<path> is a regular file, not a link to sites-available` | You copied the dashboard vhost into `sites-enabled` instead of linking it. `uninstall` never deletes it, because it may be your only copy: move or remove it yourself, then run `uninstall` again. |
 | `uninstall`: `kept the contents of ...` | `C15T_APP_DIR` holds files, but none of those `deploy.sh` creates, so it was left alone. Use the same value you used for the deploy. (A directory that `install` made and no deploy filled is empty: `uninstall` says so and removes it.) |
 | `install`: `missing tool: <name>` | Install the package that provides it: `diffutils` for `cmp`, `shadow-utils` or `passwd` for `useradd`, `systemd` for `systemctl`. |
+| A deploy: `missing tool: yarn` (or `tar`, `flock`, `curl`) with `deploy.sh runs under sudo` | You ran `sudo infra/deploy.sh`. `sudo` resets `PATH` to `secure_path`, which has no `/usr/local/bin` on Fedora and the RHEL family. Run `infra/deploy.sh` as your own user (it calls `sudo` itself), or link the tool into `/usr/bin`. |
+| A deploy: `<dir> does not allow running programs` | The temporary directory (`TMPDIR`, else `/tmp`) is on a `noexec` file system. Set `TMPDIR` to a directory on one that allows execution, then run the deploy again. |
+| nginx: `unknown directive "http2"` | nginx older than 1.25.1 (RHEL 9 installs 1.20). On RHEL 9 run `sudo dnf module enable nginx:1.26`, then `sudo dnf install nginx`. |
 | `DRY_RUN must be 0 or 1` | Use `--dry-run`, or `DRY_RUN=1`. Words such as `true` are refused on purpose: they would run the command for real. |
 | `uninstall`: `could not stop and disable <unit>` | `/opt` and the unit files are still in place. Look at `systemctl status <unit>`, fix it, run `uninstall` again (the nginx files are already gone; that step is skipped). |
 | `refusing to uninstall: C15T_APP_DIR ... ` | The variable points at a path that is too short or relative. Use the same value you used for the deploy. |
