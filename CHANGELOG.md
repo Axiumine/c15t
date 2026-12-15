@@ -18,6 +18,15 @@ their own "Security" heading and name the advisory.
 
 ### Added
 
+- Alpine Linux (OpenRC) support. `infra/deploy.sh` picks OpenRC when there is no `systemctl` but an `rc-service`
+  (`C15T_INIT=systemd|openrc` overrides). `infra/openrc/` has an init script for each systemd unit
+  (`c15t-consent-api`, `c15t-dashboard-api`, `c15t-cloudflare-nft`) and the weekly Cloudflare refresh for crond
+  (`c15t-cloudflare-ips`). `install` creates the user with `adduser`, makes the env files `root:root` (the init scripts
+  read them as root, with a loader that never evaluates a value), enables the services and crond. nginx files go to
+  `http.d` when there is no `conf.d` (`C15T_NGINX_CONF_D`). New `infra/test/openrc.test.sh`, run in CI. See
+  `docs/installation.md`, "Supported distributions" and "Alpine Linux", and the table in `README.md`.
+- `docs/installation.md` lists the supported distributions, with notes for Fedora and RHEL (nginx not started after
+  install, Node 26, `noexec` `/tmp`, SELinux and firewalld, untested) found by a full run on Fedora 45.
 - `yarn qodana` can read `QODANA_TOKEN` from [Infisical](https://infisical.com): when the token is not in the
   environment and `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` and `INFISICAL_PROJECT_ID` are set, `scripts/qodana.sh`
   runs the new `scripts/infisical-secret.mjs` (Universal Auth through the `@infisical/sdk` devDependency, 5.3.1). The
@@ -33,8 +42,19 @@ their own "Security" heading and name the advisory.
   baselines are committed in `e2e/__screenshots__/`; the run id in the rendered text is pinned to a fixed value instead
   of masked, because a mask moves with the width of the random text under it.
 
+### Changed
+
+- `deploy.sh` stops before the build when nginx is not running (the switch reloads it). Before, the first deploy on
+  a host whose nginx was installed but not started built, migrated, switched and then rolled back.
+- `infra/deploy.sh uninstall` on a host where `install` ran but no deploy did says the app directory is empty instead
+  of "kept the contents ... Is C15T_APP_DIR the directory you deployed to?".
+- `install` needs `cmp` and `useradd` (or `adduser`) and stops with `missing tool: <name>`. The Requirements say so.
+- The nginx step now says the `conf.d` include must be inside `http { }`.
+
 ### Fixed
 
+- `uninstall` on busybox (`rm` without `--one-file-system`) deleted nothing below `releases/` and failed. It now checks
+  `/proc/mounts` for a mount below `releases/` instead.
 - CI: the Semgrep, Trivy and Qodana install steps remove their tool directory in `RUNNER_TEMP` before they create
   it. A self-hosted runner that kept the directory of an earlier job failed every security scan.
 - CI: the Qodana job clears `RUNNER_TEMP/qodana` before the scan. On the `proxmox1` runner a JetBrains Runtime

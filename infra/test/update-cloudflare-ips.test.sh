@@ -213,6 +213,32 @@ printf '%s\n' "include \"$NFT_DIR/*.nft\"" >>"$NFT_CONF"
 run_script --apply-nft
 assert "apply-nft with nftables.conf including the directory: no warning" "$(has 'gone after a reboot' && echo 1 || echo 0)" "$OUT"
 
+# OpenRC (Alpine): the boot service in the default runlevel, or an include that the nftables service reads at boot.
+cat >"$BIN/rc-update" <<EOF2
+#!/usr/bin/env bash
+printf '%s\n' "\${FAKE_RUNLEVEL:-}"
+EOF2
+cat >"$BIN/rc-service" <<EOF2
+#!/usr/bin/env bash
+echo "rc-service \$*" >>"$WORK/calls"
+EOF2
+chmod +x "$BIN/rc-update" "$BIN/rc-service"
+fresh
+mkdir -p "$T/etc"
+printf '%s\n' 'flush ruleset' "include \"$NFT_DIR/*.nft\"" >"$NFT_CONF"
+export C15T_INIT=openrc RC_UPDATE=$BIN/rc-update RC_SERVICE=$BIN/rc-service
+FAKE_RUNLEVEL='' run_script --apply-nft
+assert "openrc: an include is not enough while the nftables service is not in the default runlevel" "$(has 'gone after a reboot' && echo 0 || echo 1)" "$OUT"
+assert "openrc: the warning says rc-update, not systemctl" "$(has 'rc-update add c15t-cloudflare-nft default' && ! has 'systemctl enable' && echo 0 || echo 1)" "$OUT"
+FAKE_RUNLEVEL='            nftables | default' run_script --apply-nft
+assert "openrc: an include plus the nftables service in the default runlevel: no warning" "$(has 'gone after a reboot' && echo 1 || echo 0)" "$OUT"
+rm -f "$NFT_CONF"
+FAKE_RUNLEVEL='   c15t-cloudflare-nft | default' run_script --apply-nft
+assert "openrc: the boot service in the default runlevel: no warning" "$(has 'gone after a reboot' && echo 1 || echo 0)" "$OUT"
+FAKE_RUNLEVEL='' run_script
+assert "openrc: nginx is reloaded with rc-service" "$(called 'rc-service nginx reload' && echo 0 || echo 1)" "$(cat "$WORK/calls")"
+unset C15T_INIT RC_UPDATE RC_SERVICE
+
 fresh
 run_script --apply-nft --no-nft
 assert "--no-nft: nothing is loaded, no nft file" "$([[ ! -e $NFT_DIR && $(grep -c '^nft ' "$WORK/calls" || true) == 0 ]] && echo 0 || echo 1)" "$(cat "$WORK/calls")"

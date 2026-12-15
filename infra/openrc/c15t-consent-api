@@ -1,0 +1,67 @@
+#!/sbin/openrc-run
+# shellcheck shell=sh disable=SC2034
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Axiumine
+
+# c15t consent-api: OpenRC counterpart of infra/systemd/c15t-consent-api.service, for Alpine Linux.
+#
+# Runs as user c15t, supervised (restarted when it exits, at most 10 times in 2 minutes). `current` is a
+# symlink switched by infra/deploy.sh; it is resolved at every (re)start. The secrets and the bind address
+# live in /etc/c15t-platform/consent-api.env (root, mode 0600): this script reads it
+# as root and the service, which runs as c15t, cannot read it. TZ=UTC is required: c15t stores timestamps
+# without a time zone. Output goes to syslog (grep c15t-consent-api /var/log/messages).
+#
+# Not available here, because OpenRC has no sandbox: ProtectSystem, PrivateTmp, the system call filter and
+# the hidden /etc/c15t-platform. What is kept: a non-root user without capabilities (no_new_privs stops it
+# from gaining any), an env file it cannot read, umask 0077.
+
+description="c15t consent-api (internal multi-tenant c15t backend)"
+
+supervisor=supervise-daemon
+command=/usr/bin/node
+command_args="dist/server.js"
+command_user="c15t:c15t"
+directory="/opt/c15t-platform/current/apps/consent-api"
+umask=0077
+no_new_privs=yes
+rc_ulimit="-n 65535"
+respawn_delay=2
+respawn_max=10
+respawn_period=120
+output_logger="logger -t c15t-consent-api -p daemon.info"
+error_logger="logger -t c15t-consent-api -p daemon.err"
+
+depend() {
+	need net
+	use dns logger
+}
+
+# c15t_load_env FILE: export the KEY=VALUE lines of a systemd-style EnvironmentFile (# and ; comments,
+# optional quotes). Nothing is evaluated as shell, so a value can hold $, `, ; or spaces and stays text.
+# This block is the same in every c15t OpenRC script; infra/test/openrc-scripts.test.sh checks that.
+c15t_load_env() {
+	# shellcheck disable=SC3043  # ash, which OpenRC runs scripts with, has local
+	local line key val
+	[ -r "$1" ] || { echo "c15t: cannot read $1" >&2; return 1; }
+	while IFS= read -r line || [ -n "$line" ]; do
+		line=${line#"${line%%[![:space:]]*}"}
+		case $line in '' | '#'* | ';'*) continue ;; esac
+		case $line in *=*) ;; *) continue ;; esac
+		key=${line%%=*}
+		key=${key%"${key##*[![:space:]]}"}
+		case $key in '' | [0-9]* | *[!A-Za-z0-9_]*) continue ;; esac
+		val=${line#*=}
+		val=${val#"${val%%[![:space:]]*}"}
+		val=${val%"${val##*[![:space:]]}"}
+		case $val in
+			\"*\") val=${val#\"}; val=${val%\"} ;;
+			\'*\') val=${val#\'}; val=${val%\'} ;;
+		esac
+		export "$key=$val"
+	done <"$1"
+}
+
+start_pre() {
+	export NODE_ENV=production TZ=UTC
+	c15t_load_env /etc/c15t-platform/consent-api.env
+}
