@@ -1084,6 +1084,8 @@ uninstall_app() {
       [[ -e $APP_DIR/$f || -L $APP_DIR/$f ]] || continue
       if [[ -f $APP_DIR/$f ]]; then remove_file "$APP_DIR/$f"; else warn "kept $APP_DIR/$f: it is not a file, so deploy.sh did not make it"; fi
     done
+  elif [[ -z $("${SUDO[@]}" ls -A -- "$APP_DIR" 2>/dev/null) ]]; then
+    log "app: $APP_DIR is empty (install made it and no deploy has run yet)"
   else
     log "app: kept the contents of $APP_DIR: none of .deploy.lock, deploy.log or releases/*/$MARKER is there, so deploy.sh did not make them. Is C15T_APP_DIR the directory you deployed to?"
   fi

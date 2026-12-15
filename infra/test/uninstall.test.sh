@@ -531,6 +531,12 @@ ln -s releases/b "$T/srv/mine/current"
 C15T_APP_DIR=$T/srv/mine run_deploy uninstall
 chk "a release with .release-ok marks the directory as deploy.sh's: it is removed" '((RC == 0)) && [[ ! -e $T/srv/mine ]]'
 
+# an app dir that only install made (empty, no deploy yet) is removed without the "kept the contents" warning
+fresh_host
+mkdir -p "$T/srv/fresh"
+C15T_APP_DIR=$T/srv/fresh run_deploy uninstall
+chk "an empty app dir (install only, no deploy) is removed and reported as empty, not as foreign contents" '((RC == 0)) && [[ ! -e $T/srv/fresh ]] && has "$T/srv/fresh is empty" && ! has "kept the contents of $T/srv/fresh"'
+
 # the unit files of a running service sit elsewhere: uninstall must not delete /opt under it
 fresh_host
 rm "$T/etc/systemd/system/c15t-consent-api.service"
