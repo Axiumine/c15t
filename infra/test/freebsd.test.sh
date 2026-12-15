@@ -108,7 +108,6 @@ for tool in systemctl rc-service rc-update nft useradd userdel adduser deluser p
   printf '#!/usr/bin/env bash\necho "%s $*" >>"%s"\nexit 1\n' "$tool" "$FORBIDDEN" >"$BIN/$tool"
 done
 chmod +x "${BIN:?}"/*
-REAL_CURL=$(command -v curl)   # the refresh script reads its fixtures through the real curl; the tripwire above is for deploy.sh
 export PATH=$BIN:$PATH
 
 # ---- the host under test -------------------------------------------------------------------------------
@@ -305,11 +304,18 @@ fixture=$WORK/cf
 mkdir -p "$fixture"
 printf '%s\n' 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 >"$fixture/ips-v4"
 printf '%s\n' 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 >"$fixture/ips-v6"
+# The refresh script reads Cloudflare's lists through curl; this stand-in answers from the fixtures, so the test needs no real curl.
+cat >"$BIN/fixture-curl" <<STANDIN
+#!/usr/bin/env bash
+url=\${!#}
+case \$url in *ips-v4) cat "$fixture/ips-v4" ;; *ips-v6) cat "$fixture/ips-v6" ;; *) exit 22 ;; esac
+STANDIN
+chmod +x "$BIN/fixture-curl"
 cf_run() { # cf_run OUT_DIR [args]: the refresh against the fixtures, as FreeBSD
   local out=$1
   shift
   RC=0
-  OUT=$(C15T_INIT=freebsd CURL_BIN=$REAL_CURL CF_IPS_V4_URL=file://$fixture/ips-v4 CF_IPS_V6_URL=file://$fixture/ips-v6 EXTRA_ALLOW=192.0.2.0/24 \
+  OUT=$(C15T_INIT=freebsd CURL_BIN=$BIN/fixture-curl CF_IPS_V4_URL=file://$fixture/ips-v4 CF_IPS_V6_URL=file://$fixture/ips-v6 EXTRA_ALLOW=192.0.2.0/24 \
     bash "$CFIPS" --out-dir "$out" "$@" 2>&1) || RC=$?
 }
 cf_run "$WORK/cf-out"
@@ -328,12 +334,6 @@ chk "pf: --no-nft writes no firewall file" '((RC == 0)) && [[ ! -e $WORK/cf-none
 # through NGINX_CONF_DIR, NFT_DIR and PF_CONF; the curl stand-in answers from the fixtures, pfctl and sysrc record the calls.
 apply_dir=$WORK/apply
 mkdir -p "$apply_dir/nginx/conf.d" "$apply_dir/pf.d"
-cat >"$BIN/fixture-curl" <<STANDIN
-#!/usr/bin/env bash
-url=\${!#}
-case \$url in *ips-v4) cat "$fixture/ips-v4" ;; *ips-v6) cat "$fixture/ips-v6" ;; *) exit 22 ;; esac
-STANDIN
-chmod +x "$BIN/fixture-curl"
 cf_apply() {
   RC=0
   : >"$CALLS"
@@ -363,7 +363,7 @@ for f in c15t-consent-api c15t-dashboard-api; do
 done
 block() { sed -n '/^# c15t_load_env FILE/,/^}$/p' "$1"; }
 RC=0
-OUT=$(for f in "$SRC"/infra/openrc/c15t-consent-api "$SRC"/infra/openrc/c15t-dashboard-api "$SRC"/infra/openrc/c15t-cloudflare-ips "$SRC"/infra/freebsd/c15t-consent-api "$SRC"/infra/freebsd/c15t-dashboard-api "$SRC"/infra/freebsd/c15t-cloudflare-ips; do block "$f" | sha256sum; done | sort -u | wc -l) || RC=$?
+OUT=$(for f in "$SRC"/infra/openrc/c15t-consent-api "$SRC"/infra/openrc/c15t-dashboard-api "$SRC"/infra/openrc/c15t-cloudflare-ips "$SRC"/infra/freebsd/c15t-consent-api "$SRC"/infra/freebsd/c15t-dashboard-api "$SRC"/infra/freebsd/c15t-cloudflare-ips; do block "$f" | sha256sum; done | sort -u | wc -l | tr -d " ") || RC=$?
 chk "the env loader is the same block in the three OpenRC and the three FreeBSD scripts" '((RC == 0)) && [[ $OUT == 1 ]] && [[ -n $(block "$SRC/infra/freebsd/c15t-consent-api") ]]'
 
 echo

@@ -122,7 +122,8 @@ run_script --out-dir "$T/out"
 assert "changed list: files are rewritten" "$(has 'wrote ' && grep -q 198.51.100.0/24 "$T/out/nginx/conf.d/cloudflare-realip.conf" && echo 0 || echo 1)" "$OUT"
 sed_i "\$d" "$WORK/v4.txt"
 
-# real curl with file:// (only accepted together with --out-dir)
+# real curl with file:// (only accepted together with --out-dir); curl is not in FreeBSD's base system
+command -v curl >/dev/null 2>&1 || { echo "this test needs curl (on FreeBSD: pkg install curl)" >&2; exit 2; }
 fresh
 unset NGINX_CONF_DIR NFT_DIR UFW_FILE
 RC=0
