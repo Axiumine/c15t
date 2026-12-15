@@ -20,10 +20,10 @@
   --muted-foreground: #52514e;
   --accent: #f0efec;
   --accent-foreground: #0b0b0b;
-  --primary: #256abf;
+  --primary: #2563eb;
   --primary-hover: #184f95;
   --primary-foreground: #ffffff;
-  --link: #256abf;
+  --link: #2563eb;
   --destructive: #d03b3b;
   --destructive-hover: #b02f2f;
   --destructive-foreground: #ffffff;
@@ -52,7 +52,7 @@
     --muted-foreground: #c3c2b7;
     --accent: #2c2c2a;
     --accent-foreground: #f0efec;
-    --primary: #256abf;
+    --primary: #2563eb;
     --primary-hover: #2a78d6;
     --primary-foreground: #ffffff;
     --link: #6aa6f0;
