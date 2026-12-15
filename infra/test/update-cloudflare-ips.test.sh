@@ -67,6 +67,10 @@ echo "nft \$*" >>"$WORK/calls"
 EOF
 chmod +x "$BIN"/*
 export CURL_BIN=$BIN/curl NGINX_BIN=$BIN/nginx SYSTEMCTL=$BIN/systemctl NFT_BIN=$BIN/nft
+export C15T_INIT=systemd   # a FreeBSD host would pick pf and its own directories
+# The tests run on Linux and on FreeBSD: no `stat -c` or `sed -i`.
+mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+sed_i() { local expr=$1 f=$2; sed "$expr" "$f" >"$f.sedtmp" && mv "$f.sedtmp" "$f"; }
 
 # run_script ARGS...: sets RC and OUT (stdout and stderr together). Runs in a fresh tree, $T.
 run_script() {
@@ -108,7 +112,7 @@ assert "out-dir run: exit 0" "$RC" "exit $RC: $OUT"
 assert "out-dir run: real_ip file has every range" "$([[ $(grep -c '^set_real_ip_from ' "$T/out/nginx/conf.d/cloudflare-realip.conf") == 10 ]] && echo 0 || echo 1)" "$(cat "$T/out/nginx/conf.d/cloudflare-realip.conf")"
 assert "out-dir run: real_ip header is CF-Connecting-IP" "$(grep -q '^real_ip_header CF-Connecting-IP;' "$T/out/nginx/conf.d/cloudflare-realip.conf" && echo 0 || echo 1)" ""
 assert "out-dir run: nft file written" "$([[ -s $T/out/nftables.d/c15t-cloudflare.nft ]] && echo 0 || echo 1)" ""
-assert "out-dir run: ufw script written, not executable by others" "$([[ -s $T/out/c15t-platform/cloudflare-ufw.sh && $(stat -c %a "$T/out/c15t-platform/cloudflare-ufw.sh") == 750 ]] && echo 0 || echo 1)" ""
+assert "out-dir run: ufw script written, not executable by others" "$([[ -s $T/out/c15t-platform/cloudflare-ufw.sh && $(mode_of "$T/out/c15t-platform/cloudflare-ufw.sh") == 750 ]] && echo 0 || echo 1)" ""
 assert "out-dir run: nginx and nft are never called" "$([[ ! -s $WORK/calls ]] && echo 0 || echo 1)" "$(cat "$WORK/calls")"
 run_script --out-dir "$T/out" --ufw
 assert "second run: exit 0" "$RC" "exit $RC: $OUT"
@@ -116,7 +120,7 @@ assert "second run: reports unchanged, not wrote" "$(has 'unchanged:' && ! has '
 printf '%s\n' 198.51.100.0/24 >>"$WORK/v4.txt"
 run_script --out-dir "$T/out"
 assert "changed list: files are rewritten" "$(has 'wrote ' && grep -q 198.51.100.0/24 "$T/out/nginx/conf.d/cloudflare-realip.conf" && echo 0 || echo 1)" "$OUT"
-sed -i '$d' "$WORK/v4.txt"
+sed_i "\$d" "$WORK/v4.txt"
 
 # real curl with file:// (only accepted together with --out-dir)
 fresh
@@ -189,7 +193,7 @@ fresh
 export FAKE_NGINX_FAIL=1
 run_script
 assert "nginx -t fails on a fresh host: file removed, exit non-zero" "$([[ $RC != 0 && ! -e $NGINX_CONF_DIR/cloudflare-realip.conf ]] && echo 0 || echo 1)" "exit $RC: $OUT"
-sed -i '$d' "$WORK/v4.txt"
+sed_i "\$d" "$WORK/v4.txt"
 
 # ---- 6. --apply-nft: load, and say whether it survives a reboot -------------------------------------------------
 
@@ -237,7 +241,8 @@ FAKE_RUNLEVEL='   c15t-cloudflare-nft | default' run_script --apply-nft
 assert "openrc: the boot service in the default runlevel: no warning" "$(has 'gone after a reboot' && echo 1 || echo 0)" "$OUT"
 FAKE_RUNLEVEL='' run_script
 assert "openrc: nginx is reloaded with rc-service" "$(called 'rc-service nginx reload' && echo 0 || echo 1)" "$(cat "$WORK/calls")"
-unset C15T_INIT RC_UPDATE RC_SERVICE
+export C15T_INIT=systemd
+unset RC_UPDATE RC_SERVICE
 
 fresh
 run_script --apply-nft --no-nft

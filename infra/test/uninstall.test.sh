@@ -105,7 +105,7 @@ use_host() {
   : >"$ACTIVE"
   unset FAKE_NGINX_FAIL FAKE_NFT_LOADED FAKE_SYSTEMCTL_FAIL FAKE_STOP_NOOP FAKE_NGINX_HANG_ON C15T_APP_DIR C15T_ENV_DIR C15T_NGINX_DIR C15T_SYSTEMD_DIR \
     C15T_NFT_DIR C15T_SERVICES SUDO_USER DRY_RUN
-  export C15T_ROOT=$1 C15T_SUDO='' C15T_SRC_DIR=$SRC
+  export C15T_ROOT=$1 C15T_SUDO='' C15T_SRC_DIR=$SRC C15T_INIT=systemd
   export SYSTEMCTL_BIN=$BIN/systemctl NGINX_BIN=$BIN/nginx NFT_BIN=$BIN/nft USERADD_BIN=$BIN/useradd
   export FAKE_NGINX_DIR=$1/etc/nginx
   C15T_USER=$(id -un)
@@ -167,8 +167,22 @@ run_deploy() {
   OUT=$(bash "$DEPLOY" "$@" 2>&1) || RC=$?
 }
 
+# The tests run on Linux (GNU userland) and on FreeBSD, so no `stat -c`, `find -printf` or `sed -i` below: these helpers
+# take the GNU form when it works and the BSD form when it does not.
+mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+size_of() { stat -c %s "$1" 2>/dev/null || stat -f %z "$1"; }
+owner_info() { if stat -c %a / >/dev/null 2>&1; then stat -c '%n %a %u %g' "$@"; else stat -f '%N %Lp %u %g' "$@"; fi; }
+file_info() { if stat -c %a / >/dev/null 2>&1; then stat -c '%n %a %u %g %s %Y' "$@"; else stat -f '%N %Lp %u %g %z %m' "$@"; fi; }
+sed_i() { local expr=$1 f=$2; sed "$expr" "$f" >"$f.sedtmp" && mv "$f.sedtmp" "$f"; }   # sed -i, which BSD sed writes differently
 snap() { # every path with type, link target and mode, plus the checksum of every file
-  (cd "$1" && find . -printf '%p|%y|%l|%m\n' | sort && find . -type f -exec sha256sum {} + | sort)
+  (cd "$1" && {
+    find . | sort | while IFS= read -r p; do
+      if [[ -L $p ]]; then printf '%s|l|%s\n' "$p" "$(readlink "$p")"
+      elif [[ -d $p ]]; then printf '%s|d|%s\n' "$p" "$(mode_of "$p")"
+      else printf '%s|f|%s\n' "$p" "$(mode_of "$p")"; fi
+    done
+    find . -type f -exec sha256sum {} + | sort
+  })
 }
 paths() { (cd "$1" && find . -mindepth 1 | sort); }
 
@@ -351,7 +365,7 @@ chk "nginx -t fails after the removal: non-zero exit" '((RC != 0))'
 chk "nginx -t fails after the removal: every file is back (nothing at all differs)" '[[ $(snap "$T") == "$before" ]]'
 chk "nginx -t fails after the removal: no reload, no service touched, no nft change" '[[ -z $(mutating_calls) ]]'
 chk "nginx -t fails after the removal: names the vhost to fix" 'has "website.conf"'
-sed -i '/snippets\/c15t.conf/d' "$T/etc/nginx/sites-enabled/website.conf"   # the operator removes the include line
+sed_i '/snippets\/c15t.conf/d' "$T/etc/nginx/sites-enabled/website.conf"   # the operator removes the include line
 run_deploy uninstall
 chk "after the vhost is fixed the next run succeeds" '((RC == 0)) && [[ ! -e $T/etc/nginx/snippets/c15t.conf ]]'
 
@@ -402,7 +416,7 @@ chk "install dry run: changes nothing, calls no tool" '[[ $(snap "$T") == "$befo
 
 run_deploy install
 chk "install: exit 0" '((RC == 0))'
-chk "install: config dir 0750, config files empty and 0600" '[[ $(stat -c %a "$T/etc/c15t-platform") == 750 && $(stat -c "%a %s" "$T/etc/c15t-platform/consent-api.env") == "600 0" && $(stat -c "%a %s" "$T/etc/c15t-platform/dashboard-api.env") == "600 0" ]]'
+chk "install: config dir 0750, config files empty and 0600" '[[ $(mode_of "$T/etc/c15t-platform") == 750 && $(mode_of "$T/etc/c15t-platform/consent-api.env") == 600 && $(size_of "$T/etc/c15t-platform/consent-api.env") == 0 && $(mode_of "$T/etc/c15t-platform/dashboard-api.env") == 600 && $(size_of "$T/etc/c15t-platform/dashboard-api.env") == 0 ]]'
 chk "install: /opt/c15t-platform exists" '[[ -d $T/opt/c15t-platform ]]'
 chk "install: every unit of infra/systemd is copied unchanged" 'for f in "$SRC"/infra/systemd/*; do cmp -s "$f" "$T/etc/systemd/system/$(basename "$f")" || exit 1; done'
 chk "install: daemon-reload, enable both services, enable the timer; nothing is started" 'called "systemctl daemon-reload" && called "systemctl enable c15t-consent-api.service c15t-dashboard-api.service" && called "systemctl enable --now cloudflare-ips.timer" && ! called "systemctl start" && ! called "systemctl restart"'
@@ -456,9 +470,9 @@ chmod 0700 "$T/opt/c15t-platform"
 echo "DASHBOARD_API_PORT=4200" >"$T/etc/c15t-platform/dashboard-api.env"
 chmod 0644 "$T/etc/c15t-platform/dashboard-api.env"
 # (the mtime of the config directory changes when consent-api.env is created in it, so only the file's mtime counts)
-before=$(cd "$T" && stat -c '%n %a %u %g' etc/c15t-platform opt/c15t-platform; stat -c '%n %a %u %g %s %Y' etc/c15t-platform/dashboard-api.env)
+before=$(cd "$T" && owner_info etc/c15t-platform opt/c15t-platform; file_info etc/c15t-platform/dashboard-api.env)
 run_deploy install
-chk "install: an existing config dir, app dir and env file keep mode and owner; the env file keeps size and mtime too" '((RC == 0)) && [[ $(cd "$T" && stat -c "%n %a %u %g" etc/c15t-platform opt/c15t-platform; stat -c "%n %a %u %g %s %Y" etc/c15t-platform/dashboard-api.env) == "$before" ]] && [[ -f $T/etc/c15t-platform/consent-api.env && $(<"$T/etc/c15t-platform/dashboard-api.env") == DASHBOARD_API_PORT=4200 ]]'
+chk "install: an existing config dir, app dir and env file keep mode and owner; the env file keeps size and mtime too" '((RC == 0)) && [[ $(cd "$T" && owner_info etc/c15t-platform opt/c15t-platform; file_info etc/c15t-platform/dashboard-api.env) == "$before" ]] && [[ -f $T/etc/c15t-platform/consent-api.env && $(<"$T/etc/c15t-platform/dashboard-api.env") == DASHBOARD_API_PORT=4200 ]]'
 
 for bad_services in nginx "c15t-consent-api nginx" "*" "c15t-../x"; do
   bare_host
@@ -581,7 +595,7 @@ chk "the boot unit is running (the table is loaded): kept and not stopped withou
 fresh_host
 rm "$T/etc/nginx/snippets/c15t-dashboard-headers.conf"
 mkdir "$T/etc/nginx/snippets/c15t-dashboard-headers.conf"
-sed -i '/c15t-dashboard-headers/d' "$T/etc/nginx/sites-available/c15t-dashboard.conf"
+sed_i '/c15t-dashboard-headers/d' "$T/etc/nginx/sites-available/c15t-dashboard.conf"
 run_deploy uninstall
 chk "a directory where a snippet file should be is not touched" '((RC == 0)) && [[ -d $T/etc/nginx/snippets/c15t-dashboard-headers.conf && ! -e $T/etc/nginx/snippets/c15t.conf ]]'
 

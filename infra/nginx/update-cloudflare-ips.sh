@@ -352,7 +352,7 @@ show_change() { # DEST NEW
   if [[ -f $1 ]]; then
     if cmp -s "$2" "$1"; then log "unchanged: $1"; else log "would change: $1"; diff -u "$1" "$2" >&2 || true; fi
   else
-    log "would create: $1 ($(wc -l <"$2") lines)"
+    log "would create: $1 ($(($(wc -l <"$2"))) lines)"   # arithmetic: BSD wc pads the number with spaces
   fi
 }
 

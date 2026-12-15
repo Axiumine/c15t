@@ -156,13 +156,23 @@ run_deploy() {
   RC=0
   OUT=$(bash "$DEPLOY" "$@" 2>&1) || RC=$?
 }
-snap() { (cd "$1" && find . -printf '%p|%y|%l|%m\n' | sort && find . -type f -exec sha256sum {} + | sort); }
+# The tests run on Linux and on FreeBSD: no `stat -c` or `find -printf`.
+mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+snap() { # every path with type, link target and mode, plus the checksum of every file
+  (cd "$1" && {
+    find . | sort | while IFS= read -r p; do
+      if [[ -L $p ]]; then printf '%s|l|%s\n' "$p" "$(readlink "$p")"
+      elif [[ -d $p ]]; then printf '%s|d|%s\n' "$p" "$(mode_of "$p")"
+      else printf '%s|f|%s\n' "$p" "$(mode_of "$p")"; fi
+    done
+    find . -type f -exec sha256sum {} + | sort
+  })
+}
 chk() { if eval "$2"; then ok "$1"; else bad "$1" "exit=$RC; output: $(tail -n 12 <<<"$OUT"); calls: $(tr '\n' ';' <"$CALLS")"; fi; }
 has() { [[ $OUT == *"$1"* ]]; }
 called() { grep -qF -- "$1" "$CALLS"; }
 line_of() { grep -nF -- "$1" "$CALLS" | head -1 | cut -d: -f1; }
 no_forbidden() { [[ ! -s $FORBIDDEN ]]; }
-mode_of() { stat -c %a "$1"; }
 
 # ---- install ---------------------------------------------------------------------------------------------
 
@@ -284,7 +294,7 @@ cf_run() { # cf_run OUT_DIR [args]: the refresh against the fixtures, as FreeBSD
     bash "$CFIPS" --out-dir "$out" "$@" 2>&1) || RC=$?
 }
 cf_run "$WORK/cf-out"
-chk "pf: the table file has one range per line, Cloudflare's v4 and v6 and EXTRA_ALLOW" '((RC == 0)) && [[ $(wc -l <"$WORK/cf-out/pf.d/c15t-cloudflare.table") == 11 ]] && grep -qx "173.245.48.0/20" "$WORK/cf-out/pf.d/c15t-cloudflare.table" && grep -qx "2606:4700::/32" "$WORK/cf-out/pf.d/c15t-cloudflare.table" && grep -qx "192.0.2.0/24" "$WORK/cf-out/pf.d/c15t-cloudflare.table"'
+chk "pf: the table file has one range per line, Cloudflare's v4 and v6 and EXTRA_ALLOW" '((RC == 0)) && (($(wc -l <"$WORK/cf-out/pf.d/c15t-cloudflare.table") == 11)) && grep -qx "173.245.48.0/20" "$WORK/cf-out/pf.d/c15t-cloudflare.table" && grep -qx "2606:4700::/32" "$WORK/cf-out/pf.d/c15t-cloudflare.table" && grep -qx "192.0.2.0/24" "$WORK/cf-out/pf.d/c15t-cloudflare.table"'
 chk "pf: the rules file reads the table, passes loopback and the table, blocks the rest on 80 and 443, and has no nft" 'grep -q "^table <c15t_cloudflare> persist file \"$WORK/cf-out/pf.d/c15t-cloudflare.table\"" "$WORK/cf-out/pf.d/c15t-cloudflare.pf.conf" && grep -q "^pass in quick on lo0 all" "$WORK/cf-out/pf.d/c15t-cloudflare.pf.conf" && grep -q "^pass in quick proto tcp from <c15t_cloudflare> to any port { 80, 443 }" "$WORK/cf-out/pf.d/c15t-cloudflare.pf.conf" && grep -q "^block in quick proto tcp from any to any port { 80, 443 }" "$WORK/cf-out/pf.d/c15t-cloudflare.pf.conf" && [[ ! -e $WORK/cf-out/nftables.d ]]'
 chk "pf: the real_ip file is written like everywhere else, and pfctl was not called without --apply-nft" '[[ -f $WORK/cf-out/nginx/conf.d/cloudflare-realip.conf ]] && ! called "pfctl"'
 before=$(cat "$WORK/cf-out/pf.d/c15t-cloudflare.table")
