@@ -35,7 +35,7 @@ behind nginx (decisions.md D7).
 With OpenRC (Alpine) the same things have other names: the units are the scripts `c15t-consent-api`, `c15t-dashboard-api` and
 `c15t-cloudflare-nft` in `/etc/init.d`, the weekly timer is the script `/etc/periodic/weekly/c15t-cloudflare-ips` (crond runs it),
 the nginx files are in `/etc/nginx/http.d` instead of `conf.d`, and `/etc/c15t-platform` and the env files belong to root. See
-"Alpine Linux" below.
+"Alpine Linux" below. On FreeBSD they are rc.d scripts in `/usr/local/etc/rc.d`, the weekly timer is a periodic script, the firewall is pf, and everything below `/etc` is below `/usr/local/etc`: see "FreeBSD" below.
 
 ## Supported distributions
 
@@ -45,6 +45,7 @@ the nginx files are in `/etc/nginx/http.d` instead of `conf.d`, and `/etc/c15t-p
 | Fedora | systemd | Tested in a container: Fedora 45 (systemd 262, nginx 1.30, Node 26.15, PostgreSQL 18), the whole life cycle. Not tested: SELinux in enforcing mode, firewalld, a reboot |
 | RHEL, Rocky Linux, AlmaLinux | systemd | Tested in containers: Rocky Linux 9.9 (systemd 252, nginx 1.26 from the module, Node 26, PostgreSQL 18) and AlmaLinux 10.3 (systemd 257, nginx 1.26, Node 26, PostgreSQL 18), the whole life cycle, the Cloudflare allowlist next to firewalld. Not tested: SELinux in enforcing mode, a reboot, Red Hat Enterprise Linux itself (these two are its binary-compatible rebuilds) |
 | Alpine Linux | OpenRC | Tested in a container: Alpine 3.25 (OpenRC 0.64, nginx 1.30, Node 26.15, PostgreSQL 17), the whole life cycle. Not tested: a reboot and the boot order. A weaker sandbox than systemd, see "Alpine Linux" |
+| FreeBSD | rc.d | Tested in a virtual machine: FreeBSD 15.2 (nginx 1.30, Node 26.15, PostgreSQL 17), the whole life cycle, a reboot, a failed deploy that reverts, the Cloudflare allowlist in pf (a refresh replaced the table with no failed request). A weaker sandbox than systemd, see "FreeBSD" |
 | Other Linux with systemd and nginx | systemd | Should work if the requirements below are met. Not tested |
 | Other init systems (runit, s6, SysV) | none | Not supported |
 
@@ -98,6 +99,25 @@ Busybox is enough for the rest (`flock`, `install`, `cmp`, `mv -T`, `tar`); GNU 
 - **Allowlist after a reboot.** `rc-update add c15t-cloudflare-nft default` loads the table at boot (after the `nftables` service, when that runs). Alpine's stock `/etc/nftables.nft` already includes `/etc/nftables.d/*.nft`, so enabling the `nftables` service is the alternative. **Do not enable `nftables` before you have added accept rules for SSH, 80 and 443 to that file**: its stock ruleset drops new inbound connections, and you lock yourself out.
 - **A weaker sandbox.** OpenRC cannot do what the systemd units do: no `ProtectSystem`, `PrivateTmp`, system call filter or hidden `/etc/c15t-platform`. What stays: a non-root user without capabilities and with `no_new_privs`, `umask` 0077, and env files that only root can read (`/etc/c15t-platform` and the files in it belong to root, and the init scripts read them as root; the service cannot). On Alpine a compromised service is held back only by the file permissions of its user ([security-model.md](./security-model.md)).
 - **Uninstall** also leaves crond enabled (it is host-wide). It prints `deluser c15t` and `delgroup c15t` instead of `userdel`.
+
+### FreeBSD
+
+`deploy.sh` finds FreeBSD by `uname -s`; `C15T_INIT=freebsd` forces it. Packages live below `/usr/local`, so every default path moves there: the env files are in `/usr/local/etc/c15t-platform`, nginx in `/usr/local/etc/nginx`, the rc.d scripts in `/usr/local/etc/rc.d`, the weekly refresh in `/usr/local/etc/periodic/weekly/800.c15t-cloudflare-ips`, the pf files in `/usr/local/etc/pf.d`, and node is `/usr/local/bin/node`. The app stays in `/opt/c15t-platform`. Run `deploy.sh` as your own user with `sudo` (or `doas`: `C15T_SUDO=doas`), not as `sudo infra/deploy.sh`.
+
+```sh
+pkg install bash flock node26 nginx curl git sudo postgresql17-server     # postgresql17-server only for a local database
+sudo corepack enable                                                       # corepack comes with node26
+sudo sysrc nginx_enable=YES && sudo service nginx start                    # the switch reloads nginx
+```
+
+- **Packages.** `flock` is not in the base system. `corepack` arrives as a dependency of `node26`; `gmake` and `npm` are not needed. The Yarn build took under a minute on 3 GB of RAM.
+- **nginx layout.** FreeBSD's nginx package has no `conf.d`, `snippets`, `sites-available` or `sites-enabled`, and its `nginx.conf` includes none of them. `install` creates the directories and prints a warning until `nginx.conf` has these two lines inside `http { }`: `include conf.d/*.conf;` and `include sites-enabled/*;`. Without them nginx never reads the upstreams.
+- **Services.** `/usr/local/etc/rc.d/c15t-consent-api` and `c15t-dashboard-api` run node as user `c15t` under `daemon(8)` (restarted 2 seconds after it exits), with `proccontrol -m nonewprivs`, umask 0077 and 65535 open files. `install` enables them with `sysrc c15t_consent_api_enable=YES` and `c15t_dashboard_api_enable=YES`. Use `service c15t-consent-api status|restart` as usual. The init script reads the env file as root; the service user cannot read it. Output goes to syslog: `grep c15t- /var/log/messages`.
+- **Weekly refresh.** `periodic weekly` runs `800.c15t-cloudflare-ips` (cron starts it on Saturday morning in the stock `/etc/crontab`). The first deploy runs it once. Settings go in `/usr/local/etc/c15t-platform/cloudflare-ips.env`, for example `CF_NFT_APPLY=1`.
+- **The allowlist is pf, not nftables.** The refresh writes `/usr/local/etc/pf.d/c15t-cloudflare.table` (one range per line) and `c15t-cloudflare.pf.conf` (the rules: loopback and the table may reach ports 80 and 443, everyone else is blocked), and with `CF_NFT_APPLY=1` loads the table with `pfctl -t c15t_cloudflare -T replace -f`, which replaces it without a gap. Once, add `include "/usr/local/etc/pf.d/c15t-cloudflare.pf.conf"` to `/etc/pf.conf` before your own pass rules, `sudo sysrc pf_enable=YES`, and `sudo service pf start` (or `reload`). Check first that your own access (SSH is not touched; monitoring and LAN hosts to ports 80 and 443 are) is covered by `EXTRA_ALLOW`. The refresh warns on every `CF_NFT_APPLY=1` run while the include or `pf_enable` is missing.
+- **A weaker sandbox.** FreeBSD has nothing like the systemd sandbox: no `ProtectSystem`, `PrivateTmp` or system call filter. What stays: a non-root user, `no_new_privs`, umask 0077, and an env file only root can read.
+- **Uninstall.** `pw userdel c15t` removes the user (the command is printed). `uninstall` leaves the user and group, `/var/run/c15t`, the PostgreSQL data, your `sites-available` vhost and `pf_enable`. `uninstall --remove-cloudflare` stops while `/etc/pf.conf` still includes the rules file (deleting it would make `service pf reload` and every boot fail): remove the include line, run `sudo service pf reload`, then run it again. The loaded pf table and rules stay in the kernel until that reload.
+- **The tests** in `infra/test/` run on FreeBSD too (they need `bash` and `flock`), as a normal user.
 
 ## Get and verify a release
 

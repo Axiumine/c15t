@@ -122,7 +122,8 @@ The network rules are in [D1](./decisions.md#d1-websites-reach-consent-api-over-
   `PrivateTmp`. On Alpine the OpenRC scripts (`infra/openrc/`) keep the unprivileged user, `no_new_privs` and umask 0077,
   and the env files belong to root and are read by the init script as root, so the service cannot read them. OpenRC has
   no file system sandbox and no system call filter, so a compromised service there can read what its user can read and
-  write `/tmp`; that is the gap compared with systemd.
+  write `/tmp`; that is the gap compared with systemd. FreeBSD (`infra/freebsd/`) is the same: a non-root user,
+  `no_new_privs` (`proccontrol -m nonewprivs`), umask 0077 and root-only env files, with no sandbox.
 
 ### Supply chain
 

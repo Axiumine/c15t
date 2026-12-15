@@ -25,6 +25,13 @@ their own "Security" heading and name the advisory.
   read them as root, with a loader that never evaluates a value), enables the services and crond. nginx files go to
   `http.d` when there is no `conf.d` (`C15T_NGINX_CONF_D`). New `infra/test/openrc.test.sh`, run in CI. See
   `docs/installation.md`, "Supported distributions" and "Alpine Linux", and the table in `README.md`.
+- FreeBSD support. `infra/deploy.sh` picks `INIT=freebsd` by `uname -s` (`C15T_INIT=freebsd` forces it): rc.d scripts in
+  `infra/freebsd/` (`daemon(8)` as supervisor, `proccontrol -m nonewprivs`, the env file read as root), the weekly refresh
+  as a periodic script (`800.c15t-cloudflare-ips`), `service` and `sysrc`, `pw` for the user, every default path below
+  `/usr/local`. The Cloudflare allowlist is a pf table and a pf rules file (`pfctl -T replace`), written by
+  `update-cloudflare-ips.sh`. BSD userland: `mv -h`, `stat -f %m`, `rm -x`, a `sed` and a `chmod` that FreeBSD accepts.
+  Tested on a FreeBSD 15.2 virtual machine. New `infra/test/freebsd.test.sh`, run in CI.
+- The infra test scripts run on FreeBSD as well as Linux (no `stat -c`, `find -printf` or `sed -i`).
 - `docs/installation.md` lists the supported distributions, with notes for Fedora and RHEL (nginx not started after
   install, Node 26, `noexec` `/tmp`, SELinux and firewalld, untested) found by a full run on Fedora 45.
 - `yarn qodana` can read `QODANA_TOKEN` from [Infisical](https://infisical.com): when the token is not in the
