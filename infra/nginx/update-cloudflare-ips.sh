@@ -15,6 +15,15 @@
 #   3. ufw commands          /etc/c15t-platform/cloudflare-ufw.sh        (only with --ufw)
 #      A script of `ufw allow ...` lines. It is written, never run: ufw has no atomic replace.
 #
+# FreeBSD has pf, not nftables. There step 2 writes two files into /usr/local/etc/pf.d instead:
+#   c15t-cloudflare.table    one CIDR per line (Cloudflare's ranges plus EXTRA_ALLOW)
+#   c15t-cloudflare.pf.conf  the pf rules: table <c15t_cloudflare> from that file, loopback and the table
+#                            may reach the web ports, everyone else is blocked
+# --apply-nft then runs `pfctl -t c15t_cloudflare -T replace -f c15t-cloudflare.table`, which replaces the
+# whole table atomically. The rules are loaded by pf itself: add `include "/usr/local/etc/pf.d/c15t-cloudflare.pf.conf"`
+# to /etc/pf.conf (before your own pass rules, which come later and so cannot override the quick rules),
+# `sysrc pf_enable=YES`, and `service pf reload` once. nginx is reloaded with `service nginx reload`.
+#
 # Run weekly by cloudflare-ips.timer (docs/decisions.md D7). Exit code is non-zero if anything failed (a range
 # list that is bad or too short, a file that cannot be written, nginx -t or nft rejecting the result),
 # and the files that were already in place stay untouched in that case.
@@ -34,12 +43,14 @@
 #                                   (file:// is accepted only together with --out-dir)
 #   CF_FIREWALL_PORTS               default "80,443"
 #   EXTRA_ALLOW                     extra CIDRs for the firewall only (monitoring, office), comma or space separated
-#   NGINX_CONF_DIR, NFT_DIR, UFW_FILE   output locations (UFW_FILE=- prints the ufw script to stdout).
+#   NGINX_CONF_DIR, NFT_DIR, UFW_FILE   output locations (NFT_DIR is the pf directory on FreeBSD) (UFW_FILE=- prints the ufw script to stdout).
 #                                   NGINX_CONF_DIR defaults to /etc/nginx/conf.d, or /etc/nginx/http.d when there is no
 #                                   conf.d but an http.d (Alpine: its conf.d include is outside http { }, where real_ip is refused)
 #   NFT_CONF                        default /etc/nftables.conf, or /etc/nftables.nft on Alpine (only read, to see whether it includes NFT_DIR)
-#   C15T_INIT                       systemd or openrc; default systemd when systemctl exists, openrc when only rc-service does
-#   NGINX_BIN, SYSTEMCTL, RC_SERVICE, RC_UPDATE, NFT_BIN, CURL_BIN
+#   C15T_INIT                       systemd, openrc or freebsd; default freebsd on FreeBSD, else systemd when systemctl
+#                                   exists, openrc when only rc-service does
+#   PF_CONF                         FreeBSD: default /etc/pf.conf (only read, to see whether it includes the rules file)
+#   NGINX_BIN, SYSTEMCTL, RC_SERVICE, RC_UPDATE, SERVICE_BIN, SYSRC_BIN, PFCTL_BIN, NFT_BIN, CURL_BIN
 #
 # The nftables rule drops every other source on those ports. Loopback is allowed. Check that your
 # own access (monitoring, LAN hosts, a CDN other than Cloudflare) is covered before --apply-nft.
@@ -61,14 +72,22 @@ SYSTEMCTL=${SYSTEMCTL:-systemctl}
 RC_SERVICE=${RC_SERVICE:-rc-service}
 RC_UPDATE=${RC_UPDATE:-rc-update}
 NFT_BIN=${NFT_BIN:-nft}
+SERVICE_BIN=${SERVICE_BIN:-service}
+SYSRC_BIN=${SYSRC_BIN:-sysrc}
+PFCTL_BIN=${PFCTL_BIN:-pfctl}
 CURL_BIN=${CURL_BIN:-curl}
+HOST_OS=${C15T_HOST_OS:-$(uname -s)}
 if [[ -z ${NFT_CONF:-} ]]; then
   if [[ ! -e /etc/nftables.conf && -e /etc/nftables.nft ]]; then NFT_CONF=/etc/nftables.nft; else NFT_CONF=/etc/nftables.conf; fi
 fi
 case ${C15T_INIT:-auto} in
-  systemd | openrc) INIT=$C15T_INIT ;;
-  *) if command -v "$SYSTEMCTL" >/dev/null 2>&1 || ! command -v "$RC_SERVICE" >/dev/null 2>&1; then INIT=systemd; else INIT=openrc; fi ;;
+  systemd | openrc | freebsd) INIT=$C15T_INIT ;;
+  *)
+    if [[ $HOST_OS == FreeBSD ]]; then INIT=freebsd
+    elif command -v "$SYSTEMCTL" >/dev/null 2>&1 || ! command -v "$RC_SERVICE" >/dev/null 2>&1; then INIT=systemd
+    else INIT=openrc; fi ;;
 esac
+if [[ $INIT == freebsd ]]; then FW=pf; else FW=nft; fi
 NFT_UNIT=c15t-cloudflare-nft.service   # infra/systemd: loads the table again at boot (infra/openrc/c15t-cloudflare-nft)
 MIN_V4=${CF_MIN_V4:-5}     # Cloudflare publishes about 15 IPv4 and 7 IPv6 ranges; fewer means a bad answer
 MIN_V6=${CF_MIN_V6:-3}
@@ -76,7 +95,7 @@ MIN_V6=${CF_MIN_V6:-3}
 log() { printf '%s\n' "update-cloudflare-ips: $*" >&2; }
 die() { log "ERROR: $*"; exit 1; }
 
-usage() { sed -n '2,/^set -euo/{/^set -euo/!s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}"; }
+usage() { sed -n '2,/^set -euo/{/^set -euo/!s/^# \{0,1\}//p;}' "${BASH_SOURCE[0]}"; }
 
 while (($#)); do
   case $1 in
@@ -94,19 +113,31 @@ done
 
 if [[ -n $OUT_DIR ]]; then
   NGINX_CONF_DIR=${NGINX_CONF_DIR:-$OUT_DIR/nginx/conf.d}
-  NFT_DIR=${NFT_DIR:-$OUT_DIR/nftables.d}
+  if [[ $FW == pf ]]; then NFT_DIR=${NFT_DIR:-$OUT_DIR/pf.d}; else NFT_DIR=${NFT_DIR:-$OUT_DIR/nftables.d}; fi
   UFW_FILE=${UFW_FILE:-$OUT_DIR/c15t-platform/cloudflare-ufw.sh}
   CF_RELOAD=0
   CF_NFT_APPLY=0
 else
-  if [[ -z ${NGINX_CONF_DIR:-} ]]; then
-    if [[ ! -d /etc/nginx/conf.d && -d /etc/nginx/http.d ]]; then NGINX_CONF_DIR=/etc/nginx/http.d; else NGINX_CONF_DIR=/etc/nginx/conf.d; fi
+  if [[ $INIT == freebsd ]]; then
+    NGINX_CONF_DIR=${NGINX_CONF_DIR:-/usr/local/etc/nginx/conf.d}
+    NFT_DIR=${NFT_DIR:-/usr/local/etc/pf.d}
+    UFW_FILE=${UFW_FILE:-/usr/local/etc/c15t-platform/cloudflare-ufw.sh}
+  else
+    if [[ -z ${NGINX_CONF_DIR:-} ]]; then
+      if [[ ! -d /etc/nginx/conf.d && -d /etc/nginx/http.d ]]; then NGINX_CONF_DIR=/etc/nginx/http.d; else NGINX_CONF_DIR=/etc/nginx/conf.d; fi
+    fi
+    NFT_DIR=${NFT_DIR:-/etc/nftables.d}
+    UFW_FILE=${UFW_FILE:-/etc/c15t-platform/cloudflare-ufw.sh}
   fi
-  NFT_DIR=${NFT_DIR:-/etc/nftables.d}
-  UFW_FILE=${UFW_FILE:-/etc/c15t-platform/cloudflare-ufw.sh}
 fi
 REALIP_FILE=$NGINX_CONF_DIR/cloudflare-realip.conf
-NFT_FILE=$NFT_DIR/c15t-cloudflare.nft
+if [[ $FW == pf ]]; then
+  NFT_FILE=$NFT_DIR/c15t-cloudflare.table   # the one the table is loaded from
+  PF_RULES_FILE=$NFT_DIR/c15t-cloudflare.pf.conf
+  PF_CONF=${PF_CONF:-/etc/pf.conf}
+else
+  NFT_FILE=$NFT_DIR/c15t-cloudflare.nft
+fi
 
 # ---- validation -------------------------------------------------------------------------------
 
@@ -212,6 +243,25 @@ render_nft() {
     "}"
 }
 
+# FreeBSD (pf): the table file is read by pf (`table <c15t_cloudflare> persist file "..."`) and by pfctl -T replace.
+render_pf_table() {
+  local c
+  for c in "${A4[@]}" "${A6[@]}"; do printf '%s\n' "$c"; done
+}
+
+render_pf_rules() {
+  local ports=${CF_FIREWALL_PORTS//[[:space:]]/}
+  [[ $ports =~ ^[0-9]+(,[0-9]+)*$ ]] || die "CF_FIREWALL_PORTS must be a comma separated list of ports"
+  ports=${ports//,/, }
+  printf '%s\n' "# Managed by infra/nginx/update-cloudflare-ips.sh. Do not edit by hand." \
+    "# Add to $PF_CONF, before your own pass rules:  include \"$PF_RULES_FILE\"" \
+    "# then: sysrc pf_enable=YES; service pf reload. The ranges are refreshed with pfctl -t c15t_cloudflare -T replace." \
+    "table <c15t_cloudflare> persist file \"$NFT_FILE\"" \
+    "pass in quick on lo0 all" \
+    "pass in quick proto tcp from <c15t_cloudflare> to any port { $ports }" \
+    "block in quick proto tcp from any to any port { $ports }"
+}
+
 render_ufw() {
   local ports=${CF_FIREWALL_PORTS//[[:space:]]/} c
   [[ $ports =~ ^[0-9]+(,[0-9]+)*$ ]] || die "CF_FIREWALL_PORTS must be a comma separated list of ports"
@@ -275,8 +325,28 @@ nft_is_persistent() {
   [[ $includes == *"$NFT_DIR/"* ]]
 }
 
-reload_nginx() { if [[ $INIT == openrc ]]; then "$RC_SERVICE" nginx reload; else "$SYSTEMCTL" reload nginx; fi; }
-enable_hint() { if [[ $INIT == openrc ]]; then printf 'rc-update add %s default' "${NFT_UNIT%.service}"; else printf 'systemctl enable %s' "$NFT_UNIT"; fi; }
+# pf_is_persistent: will the rules and the table be there after a reboot? pf.conf must include the rules file, and pf must be enabled.
+pf_is_persistent() {
+  local enabled
+  [[ -r $PF_CONF ]] && grep -qF -- "$PF_RULES_FILE" "$PF_CONF" || return 1
+  enabled=$("$SYSRC_BIN" -n pf_enable 2>/dev/null || true)
+  [[ $enabled == [Yy][Ee][Ss] ]]
+}
+
+reload_nginx() {
+  case $INIT in
+    openrc) "$RC_SERVICE" nginx reload ;;
+    freebsd) "$SERVICE_BIN" nginx reload ;;
+    *) "$SYSTEMCTL" reload nginx ;;
+  esac
+}
+enable_hint() {
+  case $INIT in
+    openrc) printf 'rc-update add %s default' "${NFT_UNIT%.service}" ;;
+    freebsd) printf 'include "%s" in %s, and sysrc pf_enable=YES' "$PF_RULES_FILE" "$PF_CONF" ;;
+    *) printf 'systemctl enable %s' "$NFT_UNIT" ;;
+  esac
+}
 
 show_change() { # DEST NEW
   if [[ -f $1 ]]; then
@@ -306,13 +376,27 @@ done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 render_realip >"$work/realip.conf"
-[[ $CF_NFT == 1 ]] && render_nft >"$work/c15t-cloudflare.nft"
+if [[ $CF_NFT == 1 ]]; then
+  if [[ $FW == pf ]]; then
+    render_pf_table >"$work/c15t-cloudflare.table"
+    render_pf_rules >"$work/c15t-cloudflare.pf.conf"
+  else
+    render_nft >"$work/c15t-cloudflare.nft"
+  fi
+fi
 [[ $CF_UFW == 1 ]] && render_ufw >"$work/cloudflare-ufw.sh"
 
 if [[ $DRY_RUN == 1 ]]; then
   log "DRY RUN: nothing is written"
   show_change "$REALIP_FILE" "$work/realip.conf"
-  [[ $CF_NFT == 1 ]] && show_change "$NFT_FILE" "$work/c15t-cloudflare.nft"
+  if [[ $CF_NFT == 1 ]]; then
+    if [[ $FW == pf ]]; then
+      show_change "$NFT_FILE" "$work/c15t-cloudflare.table"
+      show_change "$PF_RULES_FILE" "$work/c15t-cloudflare.pf.conf"
+    else
+      show_change "$NFT_FILE" "$work/c15t-cloudflare.nft"
+    fi
+  fi
   if [[ $CF_UFW == 1 ]]; then
     if [[ $UFW_FILE == - ]]; then cat "$work/cloudflare-ufw.sh"; else show_change "$UFW_FILE" "$work/cloudflare-ufw.sh"; fi
   fi
@@ -344,8 +428,19 @@ else
   log "unchanged: $REALIP_FILE"
 fi
 
-# 2. nftables
-if [[ $CF_NFT == 1 ]]; then
+# 2. the firewall: nftables, or pf on FreeBSD
+if [[ $CF_NFT == 1 && $FW == pf ]]; then
+  install_or_die "$work/c15t-cloudflare.pf.conf" "$PF_RULES_FILE" 0644
+  if ((INSTALLED)); then log "wrote $PF_RULES_FILE"; else log "unchanged: $PF_RULES_FILE"; fi
+  install_or_die "$work/c15t-cloudflare.table" "$NFT_FILE" 0644
+  if ((INSTALLED)); then log "wrote $NFT_FILE"; else log "unchanged: $NFT_FILE"; fi
+  if [[ $CF_NFT_APPLY == 1 ]]; then
+    "$PFCTL_BIN" -t c15t_cloudflare -T replace -f "$NFT_FILE" || die "pfctl could not load $NFT_FILE (is pf enabled? sysrc pf_enable=YES, service pf start)"
+    log "pf table c15t_cloudflare loaded"
+    pf_is_persistent ||
+      log "WARNING: pf does not block anyone yet, or not after a reboot: ports $CF_FIREWALL_PORTS stay open to everyone until you fix it once: $(enable_hint), then service pf reload"
+  fi
+elif [[ $CF_NFT == 1 ]]; then
   if [[ $CF_NFT_APPLY == 1 ]]; then
     "$NFT_BIN" -c -f "$work/c15t-cloudflare.nft" || die "nft rejected the generated file; $NFT_FILE not changed"
   fi

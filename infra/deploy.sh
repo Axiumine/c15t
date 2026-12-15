@@ -28,7 +28,7 @@
 #      variables of the service env files. Migrations run BEFORE the switch, so they must stay
 #      compatible with the release that is still running (add first, remove in a later release).
 #   4. render the nginx upstreams from the env files, install them and the three snippets, nginx -t
-#   5. switch the `current` symlink atomically (ln -sfn + mv -T), reload nginx, restart the services
+#   5. switch the `current` symlink atomically (ln -sfn + mv -T, mv -h on FreeBSD), reload nginx, restart the services
 #   6. health checks; on failure everything from step 4 and 5 is reverted to the previous release
 #   7. keep the newest C15T_KEEP_RELEASES releases (always including current and previous)
 # The database migrations of step 3 are NOT reverted by a rollback.
@@ -74,13 +74,19 @@
 #   C15T_ENV_DIR              default $C15T_ROOT/etc/c15t-platform   (consent-api.env, dashboard-api.env)
 #   C15T_NGINX_DIR            default $C15T_ROOT/etc/nginx           (conf.d/, snippets/)
 #   C15T_SYSTEMD_DIR          default $C15T_ROOT/etc/systemd/system  (install and uninstall write it, deploy compares it)
-#   C15T_NFT_DIR              default $C15T_ROOT/etc/nftables.d      (uninstall --remove-cloudflare removes c15t-cloudflare.nft)
-#   C15T_INIT                 systemd or openrc. Default: systemd when systemctl exists, openrc when only rc-service does
-#                             (Alpine Linux). OpenRC: install writes infra/openrc/c15t-* to C15T_INITD_DIR, and the weekly
-#                             Cloudflare refresh to C15T_PERIODIC_DIR (crond runs it); there is no systemd unit then
-#   C15T_ENV_OWNER, C15T_ENV_GROUP   OpenRC only: owner of C15T_ENV_DIR and the env files, default root (meant for tests)
-#   C15T_INITD_DIR            default $C15T_ROOT/etc/init.d          (OpenRC only)
-#   C15T_PERIODIC_DIR         default $C15T_ROOT/etc/periodic/weekly (OpenRC only)
+#   C15T_NFT_DIR              default $C15T_ROOT/etc/nftables.d      (uninstall --remove-cloudflare removes c15t-cloudflare.nft;
+#                             on FreeBSD /usr/local/etc/pf.d, with c15t-cloudflare.table and c15t-cloudflare.pf.conf)
+#   C15T_INIT                 systemd, openrc or freebsd. Default: freebsd on FreeBSD, else systemd when systemctl exists,
+#                             openrc when only rc-service does (Alpine Linux). OpenRC: install writes infra/openrc/c15t-* to
+#                             C15T_INITD_DIR, and the weekly Cloudflare refresh to C15T_PERIODIC_DIR (crond runs it); there is
+#                             no systemd unit then. FreeBSD: the same with infra/freebsd/ (rc.d scripts and a periodic(8)
+#                             script named 800.c15t-cloudflare-ips), service(8) and sysrc(8), pw(8) for the user, pf for the
+#                             allowlist, and every default path below /usr/local/etc (the app stays in /opt/c15t-platform)
+#   C15T_ENV_OWNER, C15T_ENV_GROUP   OpenRC and FreeBSD: owner of C15T_ENV_DIR and the env files, default root and (root, wheel on
+#                             FreeBSD). Meant for tests
+#   C15T_INITD_DIR            default $C15T_ROOT/etc/init.d          (OpenRC; /usr/local/etc/rc.d on FreeBSD)
+#   C15T_PERIODIC_DIR         default $C15T_ROOT/etc/periodic/weekly (OpenRC; /usr/local/etc/periodic/weekly on FreeBSD)
+#   C15T_HOST_OS              default `uname -s`; FreeBSD selects the FreeBSD userland options (mv -h, stat -f, rm -x)
 #   C15T_NGINX_CONF_D         the directory below C15T_NGINX_DIR that nginx includes inside http { }: conf.d, or http.d when
 #                             there is no conf.d but an http.d (Alpine). upstreams and cloudflare-realip.conf live there
 #                             install and uninstall refuse a directory setting that is relative, contains .. or has
@@ -97,8 +103,8 @@
 #   CONSENT_API_HEALTH_PATH   default /status        DASHBOARD_API_HEALTH_PATH   default /api/health
 #   C15T_SUDO                 command prefix for privileged steps; "" for none (default: none as root, else sudo)
 #   C15T_NODE_BIN             the node the services run, default /usr/bin/node (its major version is checked)
-#   YARN_BIN, NGINX_BIN, SYSTEMCTL_BIN, RC_SERVICE_BIN, RC_UPDATE_BIN, CURL_BIN, GIT_BIN, NFT_BIN,
-#   USERADD_BIN, ADDUSER_BIN, ADDGROUP_BIN   tool names or paths
+#   YARN_BIN, NGINX_BIN, SYSTEMCTL_BIN, RC_SERVICE_BIN, RC_UPDATE_BIN, SERVICE_BIN, SYSRC_BIN, PFCTL_BIN, CURL_BIN,
+#   GIT_BIN, NFT_BIN, USERADD_BIN, ADDUSER_BIN, ADDGROUP_BIN, PW_BIN   tool names or paths
 #
 # Host and port are read from the env files and never guessed: CONSENT_API_HOST and CONSENT_API_PORT
 # from consent-api.env, DASHBOARD_API_HOST and DASHBOARD_API_PORT from dashboard-api.env. Both files
@@ -113,13 +119,25 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 DRY_RUN=${DRY_RUN:-0}
 C15T_ROOT=${C15T_ROOT:-}
+HOST_OS=${C15T_HOST_OS:-$(uname -s)}
+# FreeBSD keeps everything a package installs below /usr/local, its own configuration in /etc.
+case ${C15T_INIT:-auto} in
+  freebsd) ETC_DIR=/usr/local/etc ;;
+  auto) if [[ $HOST_OS == FreeBSD ]]; then ETC_DIR=/usr/local/etc; else ETC_DIR=/etc; fi ;;
+  *) ETC_DIR=/etc ;;
+esac
 C15T_APP_DIR=${C15T_APP_DIR:-$C15T_ROOT/opt/c15t-platform}
-C15T_ENV_DIR=${C15T_ENV_DIR:-$C15T_ROOT/etc/c15t-platform}
-C15T_NGINX_DIR=${C15T_NGINX_DIR:-$C15T_ROOT/etc/nginx}
+C15T_ENV_DIR=${C15T_ENV_DIR:-$C15T_ROOT$ETC_DIR/c15t-platform}
+C15T_NGINX_DIR=${C15T_NGINX_DIR:-$C15T_ROOT$ETC_DIR/nginx}
 C15T_SYSTEMD_DIR=${C15T_SYSTEMD_DIR:-$C15T_ROOT/etc/systemd/system}
-C15T_NFT_DIR=${C15T_NFT_DIR:-$C15T_ROOT/etc/nftables.d}
-C15T_INITD_DIR=${C15T_INITD_DIR:-$C15T_ROOT/etc/init.d}
-C15T_PERIODIC_DIR=${C15T_PERIODIC_DIR:-$C15T_ROOT/etc/periodic/weekly}
+if [[ $ETC_DIR == /usr/local/etc ]]; then
+  C15T_NFT_DIR=${C15T_NFT_DIR:-$C15T_ROOT$ETC_DIR/pf.d}
+  C15T_INITD_DIR=${C15T_INITD_DIR:-$C15T_ROOT$ETC_DIR/rc.d}
+else
+  C15T_NFT_DIR=${C15T_NFT_DIR:-$C15T_ROOT/etc/nftables.d}
+  C15T_INITD_DIR=${C15T_INITD_DIR:-$C15T_ROOT/etc/init.d}
+fi
+C15T_PERIODIC_DIR=${C15T_PERIODIC_DIR:-$C15T_ROOT$ETC_DIR/periodic/weekly}
 C15T_USER=${C15T_USER:-c15t}
 C15T_GROUP=${C15T_GROUP:-$C15T_USER}
 C15T_SRC_DIR=${C15T_SRC_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}
@@ -130,7 +148,7 @@ C15T_SERVICES=${C15T_SERVICES:-"c15t-consent-api c15t-dashboard-api"}
 C15T_HEALTH_TIMEOUT=${C15T_HEALTH_TIMEOUT:-45}
 CONSENT_API_HEALTH_PATH=${CONSENT_API_HEALTH_PATH:-/status}
 DASHBOARD_API_HEALTH_PATH=${DASHBOARD_API_HEALTH_PATH:-/api/health}
-C15T_NODE_BIN=${C15T_NODE_BIN:-/usr/bin/node}
+if [[ $ETC_DIR == /usr/local/etc ]]; then C15T_NODE_BIN=${C15T_NODE_BIN:-/usr/local/bin/node}; else C15T_NODE_BIN=${C15T_NODE_BIN:-/usr/bin/node}; fi
 YARN_BIN=${YARN_BIN:-yarn}
 NGINX_BIN=${NGINX_BIN:-nginx}
 SYSTEMCTL_BIN=${SYSTEMCTL_BIN:-systemctl}
@@ -142,6 +160,10 @@ ADDUSER_BIN=${ADDUSER_BIN:-adduser}
 ADDGROUP_BIN=${ADDGROUP_BIN:-addgroup}
 RC_SERVICE_BIN=${RC_SERVICE_BIN:-rc-service}
 RC_UPDATE_BIN=${RC_UPDATE_BIN:-rc-update}
+SERVICE_BIN=${SERVICE_BIN:-service}
+SYSRC_BIN=${SYSRC_BIN:-sysrc}
+PFCTL_BIN=${PFCTL_BIN:-pfctl}
+PW_BIN=${PW_BIN:-pw}
 PLAN_ONLY=0
 SKIP_MIGRATE=0
 PURGE_CONFIG=0
@@ -177,7 +199,7 @@ log() { printf '%s deploy: %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 warn() { log "WARNING: $*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
 
-usage() { sed -n '2,/^set -euo/{/^set -euo/!s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}"; }
+usage() { sed -n '2,/^set -euo/{/^set -euo/!s/^# \{0,1\}//p;}' "${BASH_SOURCE[0]}"; }
 
 # run CMD...: execute, or only print under --dry-run.
 run() {
@@ -191,33 +213,57 @@ priv() { run "${SUDO[@]}" "$@"; }
 # /etc/c15t-platform is not traversable by the deploy user.
 priv_exists() { "${SUDO[@]}" test -e "$1" || "${SUDO[@]}" test -L "$1"; }
 
-# ---- init system: systemd or OpenRC -----------------------------------------------------------
+# ---- init system: systemd, OpenRC or FreeBSD rc --------------------------------------------------
 # A "unit" keeps its systemd name everywhere in this script (c15t-consent-api.service, cloudflare-ips.timer).
-# With OpenRC the .service units are init scripts in $C15T_INITD_DIR, the timer is a script in
-# $C15T_PERIODIC_DIR that crond runs once a week, and cloudflare-ips.service is that same script run once.
+# With OpenRC and FreeBSD the .service units are init scripts in $C15T_INITD_DIR (infra/openrc, infra/freebsd), the
+# timer is a script in $C15T_PERIODIC_DIR that cron runs once a week (through periodic(8) on FreeBSD, where its file
+# name starts with 800.), and cloudflare-ips.service is that same script run once.
+
+script_is_init() { [[ $INIT != systemd ]]; }   # OpenRC and FreeBSD: init scripts instead of unit files
+# rc_var UNIT: the rc.conf variable that enables a FreeBSD rc.d script: c15t-consent-api -> c15t_consent_api_enable
+rc_var() { local n=${1%.service}; printf '%s_enable' "${n//-/_}"; }
 
 # unit_path UNIT: the file install writes for it (empty: there is none).
 unit_path() {
   if [[ $INIT == systemd ]]; then printf '%s/%s' "$C15T_SYSTEMD_DIR" "$1"; return 0; fi
   case $1 in
-    cloudflare-ips.timer) printf '%s/c15t-cloudflare-ips' "$C15T_PERIODIC_DIR" ;;
+    cloudflare-ips.timer) script_dest c15t-cloudflare-ips ;;
     cloudflare-ips.service) ;;
-    *) printf '%s/%s' "$C15T_INITD_DIR" "${1%.service}" ;;
+    c15t-cloudflare-nft.service) if [[ $INIT == openrc ]]; then script_dest "${1%.service}"; fi ;;   # FreeBSD has no such unit: pf reads the files itself
+    *) script_dest "${1%.service}" ;;
   esac
 }
+# script_dest NAME: where install puts infra/openrc/NAME or infra/freebsd/NAME. script_unit NAME: the unit it stands for.
+script_dest() {
+  if [[ $1 != c15t-cloudflare-ips ]]; then printf '%s/%s' "$C15T_INITD_DIR" "$1"
+  elif [[ $INIT == freebsd ]]; then printf '%s/800.%s' "$C15T_PERIODIC_DIR" "$1"
+  else printf '%s/%s' "$C15T_PERIODIC_DIR" "$1"; fi
+}
+script_unit() { if [[ $1 == c15t-cloudflare-ips ]]; then printf 'cloudflare-ips.timer'; else printf '%s.service' "$1"; fi; }
 unit_dir() { if [[ $INIT == systemd ]]; then printf '%s' "$C15T_SYSTEMD_DIR"; else printf '%s' "$C15T_INITD_DIR"; fi; }
-init_ctl() { if [[ $INIT == systemd ]]; then printf '%s' "$SYSTEMCTL_BIN"; else printf '%s' "$RC_SERVICE_BIN"; fi; }
+init_ctl() {
+  case $INIT in
+    systemd) printf '%s' "$SYSTEMCTL_BIN" ;;
+    openrc) printf '%s' "$RC_SERVICE_BIN" ;;
+    *) printf '%s' "$SERVICE_BIN" ;;
+  esac
+}
 
+# fd 9 is the deploy lock. A supervisor (supervise-daemon, daemon(8)) would keep it open for as long as the service
+# runs, and the next deploy, rollback or uninstall would find the lock held: every service command closes it.
+# FreeBSD: the "one" forms (onestart, onestop, ...) work whether or not the service is enabled in rc.conf.
 svc_do() { # svc_do VERB UNIT: start, stop, restart or reload
-  # 9>&-: fd 9 is the deploy lock. supervise-daemon would keep it open for as long as the service runs, and the
-  # next deploy, rollback or uninstall would find the lock held.
-  if [[ $INIT == systemd ]]; then priv "$SYSTEMCTL_BIN" "$1" "$2"; else priv "$RC_SERVICE_BIN" "${2%.service}" "$1" 9>&-; fi
+  case $INIT in
+    systemd) priv "$SYSTEMCTL_BIN" "$1" "$2" ;;
+    openrc) priv "$RC_SERVICE_BIN" "${2%.service}" "$1" 9>&- ;;
+    *) priv "$SERVICE_BIN" "${2%.service}" "one$1" 9>&- ;;
+  esac
 }
 svc_start() {
-  if [[ $INIT == openrc && $1 == cloudflare-ips.service ]]; then priv "$(unit_path cloudflare-ips.timer)" 9>&-; else svc_do start "$1"; fi
+  if script_is_init && [[ $1 == cloudflare-ips.service ]]; then priv "$(unit_path cloudflare-ips.timer)" 9>&-; else svc_do start "$1"; fi
 }
 svc_stop() {
-  if [[ $INIT == openrc && $1 == cloudflare-ips.service ]]; then return 0; fi   # a run that is over; nothing to stop
+  if script_is_init && [[ $1 == cloudflare-ips.service ]]; then return 0; fi   # a run that is over; nothing to stop
   svc_do stop "$1"
 }
 svc_restart() { svc_do restart "$1"; }
@@ -228,20 +274,35 @@ svc_reset_failed() { if [[ $INIT == systemd ]]; then priv "$SYSTEMCTL_BIN" reset
 rc_in_default() { local out; out=$("${SUDO[@]}" "$RC_UPDATE_BIN" show default 2>/dev/null) || true; grep -qw -- "$1" <<<"$out"; }
 svc_enable() { # svc_enable UNIT...: start at boot
   local u
-  if [[ $INIT == systemd ]]; then priv "$SYSTEMCTL_BIN" enable "$@"; return; fi
+  case $INIT in
+    systemd) priv "$SYSTEMCTL_BIN" enable "$@"; return ;;
+    freebsd)
+      for u in "$@"; do priv "$SYSRC_BIN" "$(rc_var "$u")=YES" || return 1; done
+      return 0 ;;
+  esac
   for u in "$@"; do
     if rc_in_default "${u%.service}"; then continue; fi
     priv "$RC_UPDATE_BIN" add "${u%.service}" default || return 1
   done
 }
 svc_enable_timer() { # the weekly Cloudflare refresh
-  if [[ $INIT == systemd ]]; then priv "$SYSTEMCTL_BIN" enable --now cloudflare-ips.timer; return; fi
+  case $INIT in
+    systemd) priv "$SYSTEMCTL_BIN" enable --now cloudflare-ips.timer; return ;;
+    freebsd) return 0 ;;   # cron and periodic(8) run in the base system; the script in the periodic directory is enough
+  esac
   if ! rc_in_default crond; then priv "$RC_UPDATE_BIN" add crond default || return 1; fi
   if ! "${SUDO[@]}" "$RC_SERVICE_BIN" crond status >/dev/null 2>&1; then priv "$RC_SERVICE_BIN" crond start 9>&-; fi
 }
 svc_disable_now() {
   local u=${1%.service}
-  if [[ $INIT == systemd ]]; then priv "$SYSTEMCTL_BIN" disable --now "$1"; return; fi
+  case $INIT in
+    systemd) priv "$SYSTEMCTL_BIN" disable --now "$1"; return ;;
+    freebsd)
+      if [[ $1 == cloudflare-ips.timer ]]; then return 0; fi   # a file in the periodic directory: deleting it is disabling it
+      priv "$SERVICE_BIN" "$u" onestop || return 1
+      priv "$SYSRC_BIN" -x "$(rc_var "$u")" || true   # sysrc -x fails when the variable is not there; that is the state we want
+      return 0 ;;
+  esac
   if [[ $1 == cloudflare-ips.timer ]]; then return 0; fi   # a file in the periodic directory: deleting it is disabling it
   priv "$RC_SERVICE_BIN" "$u" stop || return 1
   if rc_in_default "$u"; then priv "$RC_UPDATE_BIN" del "$u" default; fi
@@ -249,18 +310,28 @@ svc_disable_now() {
 # svc_running UNIT: active, starting, reloading or stopping?
 svc_running() {
   local state
-  if [[ $INIT == systemd ]]; then
-    state=$("${SUDO[@]}" "$SYSTEMCTL_BIN" is-active "$1" 2>/dev/null) || true
-    case $state in active | activating | reloading | deactivating) return 0 ;; esac
-    return 1
-  fi
+  case $INIT in
+    systemd)
+      state=$("${SUDO[@]}" "$SYSTEMCTL_BIN" is-active "$1" 2>/dev/null) || true
+      case $state in active | activating | reloading | deactivating) return 0 ;; esac
+      return 1 ;;
+  esac
   [[ $1 == cloudflare-ips.service ]] && return 1
+  if [[ $INIT == freebsd ]]; then
+    # onestatus exits 0 when the process runs, whether or not rc.conf enables the service
+    "${SUDO[@]}" "$SERVICE_BIN" "${1%.service}" onestatus >/dev/null 2>&1
+    return
+  fi
   state=$("${SUDO[@]}" "$RC_SERVICE_BIN" "${1%.service}" status 2>&1) || true
   case $state in *started* | *starting* | *stopping*) return 0 ;; esac
   return 1
 }
 nginx_start_hint() {
-  if [[ $INIT == systemd ]]; then printf 'Start and enable it: systemctl enable --now nginx.'; else printf 'Start and enable it: rc-update add nginx default && rc-service nginx start.'; fi
+  case $INIT in
+    systemd) printf 'Start and enable it: systemctl enable --now nginx.' ;;
+    openrc) printf 'Start and enable it: rc-update add nginx default && rc-service nginx start.' ;;
+    *) printf 'Start and enable it: sysrc nginx_enable=YES && service nginx start.' ;;
+  esac
 }
 svc_log_hint() { if [[ $INIT == systemd ]]; then printf 'journalctl -u %s -n 50' "${1%.service}"; else printf 'grep %s /var/log/messages' "${1%.service}"; fi; }
 
@@ -311,12 +382,16 @@ if ((PLAN_ONLY || SKIP_MIGRATE)) && [[ $COMMAND != deploy ]]; then
 fi
 [[ $C15T_KEEP_RELEASES =~ ^[1-9][0-9]*$ ]] || die "C15T_KEEP_RELEASES must be a positive integer"
 case ${C15T_INIT:-auto} in
-  systemd | openrc) INIT=$C15T_INIT ;;
+  systemd | openrc | freebsd) INIT=$C15T_INIT ;;
   auto)
-    # systemd unless the host has OpenRC and no systemctl, so a host without either keeps the "missing tool: systemctl" message.
-    if command -v "$SYSTEMCTL_BIN" >/dev/null 2>&1 || ! command -v "$RC_SERVICE_BIN" >/dev/null 2>&1; then INIT=systemd; else INIT=openrc; fi ;;
-  *) die "C15T_INIT must be systemd or openrc (got: $C15T_INIT)" ;;
+    # FreeBSD by its name. Else systemd unless the host has OpenRC and no systemctl, so a host without either keeps the "missing tool: systemctl" message.
+    if [[ $HOST_OS == FreeBSD ]]; then INIT=freebsd
+    elif command -v "$SYSTEMCTL_BIN" >/dev/null 2>&1 || ! command -v "$RC_SERVICE_BIN" >/dev/null 2>&1; then INIT=systemd
+    else INIT=openrc; fi ;;
+  *) die "C15T_INIT must be systemd, openrc or freebsd (got: $C15T_INIT)" ;;
 esac
+# BSD userland: mv -h (not -T) replaces a symlink, stat -f %m (not -c %Y) reads a modification time, rm -x (not --one-file-system).
+if [[ $HOST_OS == FreeBSD ]]; then MV_LINK=-h; else MV_LINK=-T; fi
 # The directory nginx includes inside http { }: Alpine ships http.d and no conf.d (its conf.d include is outside http, where an upstream is refused).
 if [[ -n ${C15T_NGINX_CONF_D:-} ]]; then
   NGINX_CONF_D=$C15T_NGINX_CONF_D
@@ -428,13 +503,15 @@ current_id() {
   basename "$target"
 }
 
+file_mtime() { if [[ $HOST_OS == FreeBSD ]]; then stat -f %m "$1"; else stat -c %Y "$1"; fi; }
+
 # list_releases: complete releases, newest first (by the mtime of the marker file).
 list_releases() {
   local d
   [[ -d $RELEASES_DIR ]] || return 0
   for d in "$RELEASES_DIR"/*/; do
     [[ -f ${d}$MARKER ]] || continue
-    printf '%s\t%s\n' "$(stat -c %Y "${d}$MARKER")" "$(basename "$d")"
+    printf '%s\t%s\n' "$(file_mtime "${d}$MARKER")" "$(basename "$d")"
   done | sort -t$'\t' -k1,1nr -k2,2r | cut -f2
 }
 
@@ -663,7 +740,7 @@ stage_nginx() {
 
 switch_current() { # switch_current TARGET: TARGET is relative to $APP_DIR, e.g. releases/<id>
   run ln -sfn -- "$1" "$APP_DIR/.current.new"
-  run mv -T -- "$APP_DIR/.current.new" "$CURRENT"
+  run mv "$MV_LINK" -- "$APP_DIR/.current.new" "$CURRENT"
 }
 
 restart_services() { local s; for s in $C15T_SERVICES; do svc_restart "$s" || return 1; done; }
@@ -700,7 +777,7 @@ activate_release() {
   fi
   if [[ -n $PREVIOUS_TARGET && $PREVIOUS_TARGET != "releases/$id" ]]; then
     if run ln -sfn -- "$PREVIOUS_TARGET" "$APP_DIR/.previous.new"; then
-      run mv -T -- "$APP_DIR/.previous.new" "$PREVIOUS_LINK" || warn "could not update the previous link"
+      run mv "$MV_LINK" -- "$APP_DIR/.previous.new" "$PREVIOUS_LINK" || warn "could not update the previous link"
     else
       warn "could not update the previous link"
     fi
@@ -738,10 +815,10 @@ warn_unit_drift() { # warn_unit_drift REL
     done
     return 0
   fi
-  for f in "$1"/infra/openrc/c15t-*; do
+  for f in "$1/infra/$INIT"/c15t-*; do
     [[ -f $f ]] || continue
     name=$(basename "$f")
-    dest=$(openrc_dest "$name")
+    dest=$(script_dest "$name")
     if [[ ! -f $dest ]]; then
       warn "$name is not installed in $(dirname "$dest") (run: infra/deploy.sh install)"
     elif ! cmp -s "$f" "$dest"; then
@@ -889,17 +966,28 @@ require_plain_dir() {
 # is missing, never overwrites an env file, never changes a directory that exists, refreshes the unit
 # files when infra/systemd changed (keeping a copy of one that differs), and starts nothing but
 # cloudflare-ips.timer (which waits for its schedule).
-# openrc_dest NAME / openrc_unit NAME: where install puts infra/openrc/NAME, and which unit it stands for.
-openrc_dest() { if [[ $1 == c15t-cloudflare-ips ]]; then printf '%s/%s' "$C15T_PERIODIC_DIR" "$1"; else printf '%s/%s' "$C15T_INITD_DIR" "$1"; fi; }
-openrc_unit() { if [[ $1 == c15t-cloudflare-ips ]]; then printf 'cloudflare-ips.timer'; else printf '%s.service' "$1"; fi; }
+# prepare_freebsd_nginx: the FreeBSD nginx package has no conf.d, snippets, sites-available or sites-enabled, and its nginx.conf
+# includes none of them. Make the directories; the include lines go into the http { } block, which this script does not edit.
+prepare_freebsd_nginx() {
+  local d
+  [[ -d $C15T_NGINX_DIR ]] || die "$C15T_NGINX_DIR does not exist (pkg install nginx)"
+  for d in "$NGINX_CONF_D" snippets sites-available sites-enabled; do
+    if [[ -d $C15T_NGINX_DIR/$d ]]; then continue; fi
+    priv install -d -m 0755 -- "$C15T_NGINX_DIR/$d"
+    log "created $C15T_NGINX_DIR/$d"
+  done
+  if ! "${SUDO[@]}" grep -qE "^[[:space:]]*include[[:space:]]+(.*/)?$NGINX_CONF_D/" "$C15T_NGINX_DIR/nginx.conf" 2>/dev/null; then
+    warn "$C15T_NGINX_DIR/nginx.conf does not include $NGINX_CONF_D/. Add these two lines inside its http { } block, or nginx never reads the upstreams and the dashboard vhost: include $NGINX_CONF_D/*.conf; include sites-enabled/*;"
+  fi
+}
 
 do_install() {
   local src=$C15T_SRC_DIR/infra/systemd owner f name unit dest mode hint s changed=0 env_user=$C15T_USER env_group=$C15T_GROUP
   local -a files=()
-  if [[ $INIT == openrc ]]; then
+  if script_is_init; then
     # No mount namespace here, so the service (user c15t) must not be able to read or replace the env files:
-    # root owns them and the init script reads them as root.
-    src=$C15T_SRC_DIR/infra/openrc env_user=${C15T_ENV_OWNER:-root} env_group=${C15T_ENV_GROUP:-root}
+    # root owns them and the init script reads them as root. (FreeBSD has no group root: wheel is gid 0.)
+    src=$C15T_SRC_DIR/infra/$INIT env_user=${C15T_ENV_OWNER:-root} env_group=${C15T_ENV_GROUP:-$([[ $INIT == freebsd ]] && printf wheel || printf root)}
   fi
   require_bash44
   load_service_units
@@ -914,12 +1002,16 @@ do_install() {
   else
     require_plain_dir C15T_INITD_DIR "$C15T_INITD_DIR"
     require_plain_dir C15T_PERIODIC_DIR "$C15T_PERIODIC_DIR"
-    for s in install cmp cp "$RC_SERVICE_BIN" "$RC_UPDATE_BIN"; do command -v "$s" >/dev/null 2>&1 || die "missing tool: $s"; done
+    if [[ $INIT == freebsd ]]; then
+      for s in install cmp cp "$SERVICE_BIN" "$SYSRC_BIN" "$PW_BIN"; do command -v "$s" >/dev/null 2>&1 || die "missing tool: $s"; done
+    else
+      for s in install cmp cp "$RC_SERVICE_BIN" "$RC_UPDATE_BIN"; do command -v "$s" >/dev/null 2>&1 || die "missing tool: $s"; done
+    fi
     files=("$src"/c15t-*)
   fi
   "${SUDO[@]}" true || die "cannot run privileged commands (${SUDO[*]:-none}): run as root or set up sudo"
   [[ -f ${files[0]} ]] || die "no unit files in $src (run install from a checkout or an unpacked source tarball)"
-  [[ -d $(unit_dir) ]] || die "$(unit_dir) does not exist (is this $(if [[ $INIT == systemd ]]; then printf "a systemd"; else printf "an OpenRC"; fi) host?)"
+  [[ -d $(unit_dir) ]] || die "$(unit_dir) does not exist (is this $(case $INIT in systemd) printf "a systemd" ;; openrc) printf "an OpenRC" ;; *) printf "a FreeBSD" ;; esac) host?)"
   if [[ $INIT == openrc && ! -e $C15T_INITD_DIR/crond ]]; then
     die "$C15T_INITD_DIR/crond does not exist, so the weekly Cloudflare refresh cannot run: apk add busybox-openrc"
   fi
@@ -931,6 +1023,10 @@ do_install() {
     command -v "$USERADD_BIN" >/dev/null 2>&1 || die "missing tool: $USERADD_BIN"
     log "creating the system user $C15T_USER"
     priv "$USERADD_BIN" --system --home-dir /nonexistent --shell /usr/sbin/nologin "$C15T_USER"
+  elif [[ $INIT == freebsd ]]; then
+    log "creating the system user $C15T_USER"
+    if ! getent group "$C15T_GROUP" >/dev/null 2>&1; then priv "$PW_BIN" groupadd -n "$C15T_GROUP"; fi
+    priv "$PW_BIN" useradd -n "$C15T_USER" -g "$C15T_GROUP" -d /nonexistent -s /usr/sbin/nologin -c "c15t platform service"
   else
     for s in "$ADDUSER_BIN" "$ADDGROUP_BIN"; do command -v "$s" >/dev/null 2>&1 || die "missing tool: $s"; done
     log "creating the system user $C15T_USER"
@@ -955,14 +1051,16 @@ do_install() {
       log "created $f (empty, mode 0600): fill it in before the first deploy"
     fi
   done
-  if [[ $INIT == openrc && ! -d $C15T_PERIODIC_DIR ]]; then priv install -d -m 0755 -- "$C15T_PERIODIC_DIR"; fi
+  if script_is_init && [[ ! -d $C15T_PERIODIC_DIR ]]; then priv install -d -m 0755 -- "$C15T_PERIODIC_DIR"; fi
+  if [[ $INIT == freebsd ]]; then prepare_freebsd_nginx; fi
   for f in "${files[@]}"; do
     [[ -f $f ]] || continue
     name=$(basename "$f")
     if [[ $INIT == systemd ]]; then
       unit=$name dest=$C15T_SYSTEMD_DIR/$name mode=0644 hint="systemctl edit $name"
     else
-      unit=$(openrc_unit "$name") dest=$(openrc_dest "$name") mode=0755 hint="/etc/conf.d/$name (the variables of the script)"
+      unit=$(script_unit "$name") dest=$(script_dest "$name") mode=0755
+      if [[ $INIT == freebsd ]]; then hint="sysrc ${name//-/_}_<setting>=<value> (the settings in the script header)"; else hint="/etc/conf.d/$name (the variables of the script)"; fi
     fi
     if ! is_known_unit "$unit"; then
       log "skipped $f: not one of the platform's units"
@@ -975,7 +1073,7 @@ do_install() {
     if [[ -e $dest || -L $dest ]]; then
       warn "$dest differs from $f (edited by you, or left by an older release). It is replaced; the previous copy is kept as $dest.c15t-saved. Changes belong in a drop-in: $hint"
       priv cp -p -- "$dest" "$dest.c15t-saved"
-      if [[ $INIT == openrc ]]; then priv chmod 0644 -- "$dest.c15t-saved"; fi   # OpenRC lists every executable file in init.d as a service
+      if script_is_init; then priv chmod 0644 -- "$dest.c15t-saved"; fi   # OpenRC and rc.d list every executable file in the directory as a service
     fi
     priv install -m "$mode" -- "$f" "$dest"
     log "installed $dest"
@@ -1053,7 +1151,7 @@ uninstall_preflight() {
   command -v flock >/dev/null 2>&1 || die "missing tool: flock"
   load_service_units
   UNINSTALL_UNITS=(cloudflare-ips.timer cloudflare-ips.service "${SERVICE_UNITS[@]}")
-  if [[ $INIT == openrc ]]; then UNINSTALL_UNITS=(cloudflare-ips.timer "${SERVICE_UNITS[@]}"); fi
+  if script_is_init; then UNINSTALL_UNITS=(cloudflare-ips.timer "${SERVICE_UNITS[@]}"); fi
   # uninstall deletes below these directories, so a mistyped value must not reach a system directory.
   require_plain_dir C15T_APP_DIR "$APP_DIR"
   require_plain_dir C15T_ENV_DIR "$C15T_ENV_DIR"
@@ -1070,7 +1168,7 @@ uninstall_preflight() {
   # The boot unit of the allowlist belongs to the Cloudflare files: it stays unless --remove-cloudflare, but
   # only while it has something to load (the file) or is loaded. An inert copy that install put there goes
   # with the rest. (Stopping a loaded one would delete the table, which is what --remove-cloudflare is for.)
-  if ((!REMOVE_CLOUDFLARE)); then
+  if ((!REMOVE_CLOUDFLARE)) && [[ $INIT != freebsd ]]; then
     if priv_exists "$C15T_NFT_DIR/c15t-cloudflare.nft"; then
       KEEP_NFT_UNIT=1
     elif ((!DRY_RUN)) && svc_running c15t-cloudflare-nft.service; then
@@ -1211,17 +1309,28 @@ uninstall_services() {
   svc_reset_failed "${present[@]}"
 }
 
+# cf_firewall_files: the allowlist files the refresh writes: one nftables file, or the pf table and the pf rules.
+cf_firewall_files() {
+  if [[ $INIT == freebsd ]]; then printf '%s\n' "$C15T_NFT_DIR/c15t-cloudflare.table" "$C15T_NFT_DIR/c15t-cloudflare.pf.conf"
+  else printf '%s\n' "$C15T_NFT_DIR/c15t-cloudflare.nft"; fi
+}
+
 uninstall_nft() {
   local f
+  local -a fw_files=()
+  mapfile -t fw_files < <(cf_firewall_files)
   if ((!REMOVE_CLOUDFLARE)); then
-    for f in "$C15T_NGINX_DIR/$NGINX_CONF_D/cloudflare-realip.conf" "$C15T_NFT_DIR/c15t-cloudflare.nft" "$C15T_ENV_DIR/cloudflare-ufw.sh"; do
+    for f in "$C15T_NGINX_DIR/$NGINX_CONF_D/cloudflare-realip.conf" "${fw_files[@]}" "$C15T_ENV_DIR/cloudflare-ufw.sh"; do
       if priv_exists "$f"; then KEPT_CLOUDFLARE+=("$f"); fi
     done
     if ((KEEP_NFT_UNIT)) && unit_file_exists c15t-cloudflare-nft.service; then KEPT_CLOUDFLARE+=("$(unit_path c15t-cloudflare-nft.service)"); fi
     if ((${#KEPT_CLOUDFLARE[@]})); then log "Cloudflare: kept ${#KEPT_CLOUDFLARE[@]} file(s) that other sites may rely on (listed at the end)"; fi
     return 0
   fi
-  if ((DRY_RUN)); then
+  if [[ $INIT == freebsd ]]; then
+    # The loaded pf table and rules are left as they are: emptying the table while the rules stay would block every visitor.
+    log "pf: the rules and the table stay loaded until you remove the include of c15t-cloudflare.pf.conf from /etc/pf.conf and run: service pf reload"
+  elif ((DRY_RUN)); then
     log "[dry-run] ${SUDO[*]} $NFT_BIN delete table inet c15t_cloudflare   (only when it is loaded)"
   elif command -v "$NFT_BIN" >/dev/null 2>&1 && "${SUDO[@]}" "$NFT_BIN" list table inet c15t_cloudflare >/dev/null 2>&1; then
     log "unloading the nftables table inet c15t_cloudflare: ports 80 and 443 are no longer limited to Cloudflare"
@@ -1229,7 +1338,7 @@ uninstall_nft() {
       warn "could not delete the table; it stays until the next reboot, or run: nft delete table inet c15t_cloudflare"
   fi
   if priv_exists "$C15T_ENV_DIR/cloudflare-ufw.sh"; then SAW_UFW_SCRIPT=1; fi
-  for f in "$C15T_NFT_DIR/c15t-cloudflare.nft" "$C15T_ENV_DIR/cloudflare-ufw.sh"; do
+  for f in "${fw_files[@]}" "$C15T_ENV_DIR/cloudflare-ufw.sh"; do
     if priv_exists "$f"; then remove_file "$f"; fi
   done
 }
@@ -1255,9 +1364,11 @@ uninstall_app() {
       remove_file "$RELEASES_DIR"
     elif [[ -d $RELEASES_DIR ]]; then
       # A mount somewhere below a release (a cache, a bind mount) must survive: GNU rm gets --one-file-system.
-      # busybox rm (Alpine) has no such option, so there the mounts are looked up first and the run stops.
+      # FreeBSD rm calls it -x. busybox rm (Alpine) has no such option, so there the mounts are looked up first and the run stops.
       if rm --version >/dev/null 2>&1; then
         priv rm -rf --one-file-system -- "$RELEASES_DIR"
+      elif [[ $HOST_OS == FreeBSD ]]; then
+        priv rm -rfx -- "$RELEASES_DIR"
       elif ((DRY_RUN)) || ! grep -qF -- " $RELEASES_DIR/" /proc/mounts 2>/dev/null; then
         priv rm -rf -- "$RELEASES_DIR"
       else
@@ -1312,7 +1423,8 @@ uninstall_report() {
   log "  PostgreSQL: the databases, the schemas c15t and app, and the roles c15t_api and dashboard (consent records are legal proof; docs/installation.md explains how to drop them)"
   uid=$(id -u "$C15T_USER" 2>/dev/null) || uid=0   # unknown, or root: no userdel hint
   if ((uid != 0)); then
-    if [[ $INIT == systemd ]]; then log "  the system user $C15T_USER: sudo userdel $C15T_USER"; else log "  the system user $C15T_USER: sudo deluser $C15T_USER (and sudo delgroup $C15T_GROUP, if it is left)"; fi
+    if [[ $INIT == freebsd ]]; then log "  the system user $C15T_USER: sudo pw userdel $C15T_USER (and sudo pw groupdel $C15T_GROUP, if it is left)"
+    elif [[ $INIT == systemd ]]; then log "  the system user $C15T_USER: sudo userdel $C15T_USER"; else log "  the system user $C15T_USER: sudo deluser $C15T_USER (and sudo delgroup $C15T_GROUP, if it is left)"; fi
   fi
   if ((!PURGE_CONFIG)) && priv_exists "$C15T_ENV_DIR"; then
     log "  $C15T_ENV_DIR (secrets): infra/deploy.sh uninstall --purge-config deletes the env files"

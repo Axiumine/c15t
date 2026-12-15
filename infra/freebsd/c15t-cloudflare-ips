@@ -1,0 +1,50 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Axiumine
+
+# Refresh the Cloudflare IP ranges (nginx real_ip and the pf allowlist). The FreeBSD counterpart of
+# infra/systemd/cloudflare-ips.service and its weekly timer: periodic(8) runs this from
+# /usr/local/etc/periodic/weekly (installed as 800.c15t-cloudflare-ips; cron starts `periodic weekly` on Saturday
+# morning in the stock /etc/crontab), and `infra/deploy.sh` runs it once at the first deploy. It runs as root.
+#
+# Optional settings in /usr/local/etc/c15t-platform/cloudflare-ips.env, one KEY=VALUE per line: CF_NFT_APPLY=1
+# (load the pf table after writing it), CF_UFW=1 (also write the ufw script, which FreeBSD has no use for),
+# EXTRA_ALLOW=10.0.0.0/8, CF_FIREWALL_PORTS=80,443
+
+script=/opt/c15t-platform/current/infra/nginx/update-cloudflare-ips.sh
+PATH=$PATH:/usr/local/sbin:/usr/local/bin
+export PATH
+
+# c15t_load_env FILE: export the KEY=VALUE lines of a systemd-style EnvironmentFile (# and ; comments,
+# optional quotes). Nothing is evaluated as shell, so a value can hold $, `, ; or spaces and stays text.
+# This block is the same in every c15t OpenRC and FreeBSD script; infra/test/openrc.test.sh checks that.
+c15t_load_env() {
+	# shellcheck disable=SC3043  # ash (OpenRC) and FreeBSD's sh have local
+	local line key val
+	[ -r "$1" ] || { echo "c15t: cannot read $1" >&2; return 1; }
+	while IFS= read -r line || [ -n "$line" ]; do
+		line=${line#"${line%%[![:space:]]*}"}
+		case $line in '' | '#'* | ';'*) continue ;; esac
+		case $line in *=*) ;; *) continue ;; esac
+		key=${line%%=*}
+		key=${key%"${key##*[![:space:]]}"}
+		case $key in '' | [0-9]* | *[!A-Za-z0-9_]*) continue ;; esac
+		val=${line#*=}
+		val=${val#"${val%%[![:space:]]*}"}
+		val=${val%"${val##*[![:space:]]}"}
+		case $val in
+			\"*\") val=${val#\"}; val=${val%\"} ;;
+			\'*\') val=${val#\'}; val=${val%\'} ;;
+		esac
+		export "$key=$val"
+	done <"$1"
+}
+
+if [ ! -f "$script" ]; then
+	echo "c15t-cloudflare-ips: $script does not exist yet (no deploy has run): nothing to refresh" >&2
+	exit 0
+fi
+if [ -r /usr/local/etc/c15t-platform/cloudflare-ips.env ]; then
+	c15t_load_env /usr/local/etc/c15t-platform/cloudflare-ips.env || exit 1
+fi
+exec bash "$script"

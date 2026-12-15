@@ -189,7 +189,7 @@ unset C15T_INIT
 SYSTEMCTL_BIN=no-such-systemctl run_deploy install --dry-run
 chk "C15T_INIT unset and no systemctl: OpenRC is picked (init.d, not systemd)" '((RC == 0)) && has "installed $T/etc/init.d/c15t-consent-api" && no_forbidden'
 C15T_INIT=bogus run_deploy install --dry-run
-chk "C15T_INIT=bogus is refused" '((RC != 0)) && has "C15T_INIT must be systemd or openrc"'
+chk "C15T_INIT=bogus is refused" '((RC != 0)) && has "C15T_INIT must be systemd, openrc or freebsd"'
 
 # ---- uninstall -------------------------------------------------------------------------------------------
 
