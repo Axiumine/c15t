@@ -60,6 +60,9 @@ their own "Security" heading and name the advisory.
 - `deploy.sh` checks before the build that `TMPDIR` (or `/tmp`) allows running programs. On a `noexec` file system
   the build used to stop about ten seconds in with `permission denied: tsc`. `missing tool: <name>` says so when
   `deploy.sh` itself runs under `sudo`, where `PATH` is `secure_path` (no `/usr/local/bin` on the RHEL family).
+- `deploy.sh` warns before the build when SELinux is enforcing and nginx may not connect to the services
+  (`httpd_can_network_connect` off): the health checks bypass nginx, so such a host looked healthy and answered 503.
+  Fedora 45 with SELinux enforcing, firewalld and a reboot is tested; the docs list what it needs.
 - `deploy.sh` warns before the build when nginx is older than 1.25.1 (Ubuntu 24.04 has 1.24, RHEL 9 has 1.20): the
   dashboard vhost uses `http2 on;`, which an older nginx rejects. The docs name the two ways out.
 - RHEL family: tested on Rocky Linux 9.9 and AlmaLinux 10.3 containers. `docs/installation.md` and `README.md` say
@@ -68,6 +71,9 @@ their own "Security" heading and name the advisory.
 
 ### Fixed
 
+- `c15t-cloudflare-nft.service` did not start at boot on SELinux (Fedora, the RHEL family): `NoNewPrivileges=yes` makes
+  SELinux refuse the transition of `nft` to `iptables_t` (`status=203/EXEC`), so the allowlist was missing after a reboot
+  and ports 80 and 443 were open to everyone. The unit now sets `NoNewPrivileges=no` (root, `CAP_NET_ADMIN` only).
 - A deploy whose new release crash-loops left consent-api down: systemd refused the revert's restart with `Start request
   repeated too quickly`, so the previous release was not healthy either. Every restart now resets the failed state first.
   Found on Debian 13 and Ubuntu 24.04, 3 runs out of 3.
