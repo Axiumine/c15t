@@ -1046,7 +1046,7 @@ do_install() {
     fi
     files=("$src"/c15t-*)
   fi
-  "${SUDO[@]}" true || die "cannot run privileged commands (${SUDO[*]:-none}): run as root or set up sudo"
+  "${SUDO[@]}" true || die "cannot run privileged commands (${SUDO[*]:-none}): run as root, set up sudo, or set C15T_SUDO=doas"
   [[ -f ${files[0]} ]] || die "no unit files in $src (run install from a checkout or an unpacked source tarball)"
   [[ -d $(unit_dir) ]] || die "$(unit_dir) does not exist (is this $(case $INIT in systemd) printf "a systemd" ;; openrc) printf "an OpenRC" ;; *) printf "a FreeBSD" ;; esac) host?)"
   if [[ $INIT == openrc && ! -e $C15T_INITD_DIR/crond ]]; then
@@ -1202,7 +1202,7 @@ uninstall_preflight() {
   fi
   require_plain_dir C15T_NFT_DIR "$C15T_NFT_DIR"
   # priv_exists cannot tell "no such file" from "sudo refused", so find out now.
-  "${SUDO[@]}" true || die "cannot run privileged commands (${SUDO[*]:-none}): run as root or set up sudo"
+  "${SUDO[@]}" true || die "cannot run privileged commands (${SUDO[*]:-none}): run as root, set up sudo, or set C15T_SUDO=doas"
   # The boot unit of the allowlist belongs to the Cloudflare files: it stays unless --remove-cloudflare, but
   # only while it has something to load (the file) or is loaded. An inert copy that install put there goes
   # with the rest. (Stopping a loaded one would delete the table, which is what --remove-cloudflare is for.)
@@ -1471,8 +1471,10 @@ uninstall_report() {
   log "  PostgreSQL: the databases, the schemas c15t and app, and the roles c15t_api and dashboard (consent records are legal proof; docs/installation.md explains how to drop them)"
   uid=$(id -u "$C15T_USER" 2>/dev/null) || uid=0   # unknown, or root: no userdel hint
   if ((uid != 0)); then
-    if [[ $INIT == freebsd ]]; then log "  the system user $C15T_USER: sudo pw userdel $C15T_USER (and sudo pw groupdel $C15T_GROUP, if it is left)"
-    elif [[ $INIT == systemd ]]; then log "  the system user $C15T_USER: sudo userdel $C15T_USER"; else log "  the system user $C15T_USER: sudo deluser $C15T_USER (and sudo delgroup $C15T_GROUP, if it is left)"; fi
+    # the privilege command the user runs it with: sudo, or doas when C15T_SUDO says so
+    local as=${SUDO[0]:-sudo}
+    if [[ $INIT == freebsd ]]; then log "  the system user $C15T_USER: $as pw userdel $C15T_USER (and $as pw groupdel $C15T_GROUP, if it is left)"
+    elif [[ $INIT == systemd ]]; then log "  the system user $C15T_USER: $as userdel $C15T_USER"; else log "  the system user $C15T_USER: $as deluser $C15T_USER (and $as delgroup $C15T_GROUP, if it is left)"; fi
   fi
   if ((!PURGE_CONFIG)) && priv_exists "$C15T_ENV_DIR"; then
     log "  $C15T_ENV_DIR (secrets): infra/deploy.sh uninstall --purge-config deletes the env files"
@@ -1490,9 +1492,9 @@ uninstall_report() {
     if [[ $INIT == freebsd ]]; then
       log "    kept means: nginx still restores the visitor IP from Cloudflare, and ports 80 and 443 stay limited to Cloudflare while the pf rules are loaded (and after a reboot, while /etc/pf.conf includes them)."
     else
-      log "    kept means: nginx still restores the visitor IP from Cloudflare, and ports 80 and 443 stay limited to Cloudflare while the nftables table is loaded (and, with c15t-cloudflare-nft.service, after a reboot)."
+      log "    kept means: nginx still restores the visitor IP from Cloudflare, and ports 80 and 443 stay limited to Cloudflare while the nftables table is loaded (and, with $(if [[ $INIT == systemd ]]; then printf 'c15t-cloudflare-nft.service'; else printf 'the c15t-cloudflare-nft init script'; fi), after a reboot)."
     fi
-    log "    The refresh timer is gone, so these lists are no longer updated: Cloudflare adds ranges now and then, and a missing range blocks real visitors. Keep them current yourself, or remove them when no site needs them."
+    log "    The $(if [[ $INIT == systemd ]]; then printf 'refresh timer is'; else printf 'weekly refresh script is'; fi) gone, so these lists are no longer updated: Cloudflare adds ranges now and then, and a missing range blocks real visitors. Keep them current yourself, or remove them when no site needs them."
   fi
   if ((SAW_UFW_SCRIPT)); then log "  ufw rules you created from cloudflare-ufw.sh: ufw status numbered, then ufw delete"; fi
 }

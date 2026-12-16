@@ -223,6 +223,13 @@ run_deploy uninstall
 chk "second uninstall: exit 0, nothing changes, no stop, no reload" '((RC == 0)) && [[ $(snap "$T") == "$before" ]] && ! called " stop" && ! called " reload" && has "openrc: no c15t unit files"'
 
 installed_host
+printf '#!/bin/sh\nexec "$@"\n' >"$BIN/doas"
+chmod +x "$BIN/doas"
+C15T_SUDO=doas C15T_USER=nobody run_deploy uninstall
+chk "uninstall with C15T_SUDO=doas: the user hint says doas deluser, not sudo, and the weekly script, not a timer" '((RC == 0)) && has "doas deluser nobody" && ! has "sudo deluser" && has "the c15t-cloudflare-nft init script" && has "weekly refresh script is gone"'
+/bin/rm -f "$BIN/doas"
+
+installed_host
 run_deploy uninstall --remove-cloudflare --purge-config
 chk "--remove-cloudflare and --purge-config: real_ip file and env files are removed too" '((RC == 0)) && [[ ! -e $T/etc/nginx/http.d/cloudflare-realip.conf && ! -e $T/etc/c15t-platform/consent-api.env ]]'
 
