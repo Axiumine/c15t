@@ -572,6 +572,17 @@ check_nginx_version() {
   fi
 }
 
+# check_selinux: nginx may only connect to the upstream ports (consent-api, dashboard-api) when SELinux allows it. The health
+# checks of deploy.sh go straight to the services, so a host where nginx is refused looks healthy and answers 503 to visitors.
+check_selinux() {
+  local out
+  command -v getenforce >/dev/null 2>&1 && command -v getsebool >/dev/null 2>&1 || return 0
+  [[ $(getenforce 2>/dev/null || true) == Enforcing ]] || return 0
+  out=$(getsebool httpd_can_network_connect httpd_can_network_relay 2>/dev/null) || return 0
+  if [[ $out == *"httpd_can_network_connect --> on"* || $out == *"httpd_can_network_relay --> on"* ]]; then return 0; fi
+  warn "SELinux is enforcing and httpd_can_network_connect is off: nginx cannot reach the services, so visitors get 503 while the health checks below pass. Run: sudo setsebool -P httpd_can_network_connect 1 (docs/installation.md, Fedora and RHEL)."
+}
+
 preflight() {
   local want node node_major
   ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4))) || die "bash 4.4 or newer is required"
@@ -581,6 +592,7 @@ preflight() {
   done
   check_tmp_exec
   check_nginx_version
+  check_selinux
   [[ -d $C15T_SRC_DIR ]] || die "source directory not found: $C15T_SRC_DIR"
   [[ -d $C15T_NGINX_DIR/$NGINX_CONF_D ]] || die "$C15T_NGINX_DIR/$NGINX_CONF_D does not exist (is nginx installed?)"
   [[ -d $C15T_NGINX_DIR/snippets ]] || priv mkdir -p -- "$C15T_NGINX_DIR/snippets"

@@ -730,6 +730,33 @@ chk "nginx 1.30.0: no warning" '((RC == 0)) && [[ -z $OUT ]]'
 nginx_says "nginx version: openresty/1.21.4.1"
 chk "a version line it cannot read: no warning, no failure" '((RC == 0)) && [[ -z $OUT ]]'
 
+# --- the SELinux warning: only when enforcing and neither boolean lets nginx connect
+se=$WORK/selinux.sh
+{
+  printf 'warn() { echo "WARNING: $*"; }\n'
+  sed -n '/^check_selinux() {/,/^}/p' "$DEPLOY"
+} >"$se"
+selinux_says() { # selinux_says MODE "getsebool output"
+  printf '#!/bin/sh\necho "%s"\n' "$1" >"$BIN/getenforce"
+  printf '#!/bin/sh\nprintf "%%s\\n" "%s"\n' "$2" >"$BIN/getsebool"
+  chmod +x "$BIN/getenforce" "$BIN/getsebool"
+  RC=0
+  OUT=$(bash -c '. "$1"; check_selinux' _ "$se" 2>&1) || RC=$?
+}
+selinux_says Enforcing "httpd_can_network_connect --> off
+httpd_can_network_relay --> off"
+chk "SELinux enforcing, both booleans off: warns with the setsebool command" '((RC == 0)) && has "SELinux is enforcing and httpd_can_network_connect is off" && has "setsebool -P httpd_can_network_connect 1"'
+selinux_says Enforcing "httpd_can_network_connect --> on
+httpd_can_network_relay --> off"
+chk "SELinux enforcing, httpd_can_network_connect on: no warning" '((RC == 0)) && [[ -z $OUT ]]'
+selinux_says Permissive "httpd_can_network_connect --> off
+httpd_can_network_relay --> off"
+chk "SELinux permissive: no warning" '((RC == 0)) && [[ -z $OUT ]]'
+/bin/rm -f "$BIN/getenforce" "$BIN/getsebool"
+RC=0
+OUT=$(PATH=$BIN "$BASH" -c '. "$1"; check_selinux' _ "$se" 2>&1) || RC=$?   # only the stand-ins on PATH: no real getenforce
+chk "no getenforce on the host (Debian, Alpine, FreeBSD): silent, exit 0" '((RC == 0)) && [[ -z $OUT ]]'
+
 echo
 echo "$pass passed, $fail failed"
 ((fail == 0))

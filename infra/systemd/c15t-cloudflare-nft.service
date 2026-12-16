@@ -35,7 +35,11 @@ ExecStop=-/usr/sbin/nft delete table inet c15t_cloudflare
 
 # ---- Sandbox. Root with CAP_NET_ADMIN and netlink only: nft needs nothing else.
 CapabilityBoundingSet=CAP_NET_ADMIN
-NoNewPrivileges=yes
+# Not NoNewPrivileges=yes: on SELinux (Fedora, the RHEL family) init_t runs /usr/sbin/nft (iptables_exec_t) in the
+# iptables_t domain, and a no-new-privileges unit is refused that transition (nnp_transition, status=203/EXEC). The
+# table then never loads at boot and ports 80 and 443 stay open to everyone. The unit is root with only CAP_NET_ADMIN
+# in its bounding set, so the flag guards little here.
+NoNewPrivileges=no
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
