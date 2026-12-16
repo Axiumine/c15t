@@ -108,7 +108,7 @@ The platform runs on one Linux server behind nginx, with Node.js 26 and a Postgr
 |---|---|---|
 | Debian, Ubuntu | systemd | Reference layout, used by the examples |
 | Fedora | systemd | Tested (Fedora 45 container: install, deploy, rollback, uninstall). SELinux enforcing, firewalld and a reboot tested (a virtual machine) |
-| RHEL, Rocky Linux, AlmaLinux | systemd | Tested (Rocky Linux 9.9 and AlmaLinux 10.3 containers: install, deploy, rollback, uninstall, Cloudflare allowlist with firewalld). SELinux enforcing not tested. RHEL 9 needs the `nginx:1.26` module |
+| RHEL, Rocky Linux, AlmaLinux | systemd | Tested (Rocky Linux 9.9 and AlmaLinux 10.3, virtual machines with SELinux enforcing: install, deploy, rollback, reboot, uninstall, firewalld with the Cloudflare allowlist). RHEL 9 needs the `nginx:1.26` module |
 | Alpine Linux | OpenRC | Tested (Alpine 3.25 container). A weaker sandbox than systemd |
 | FreeBSD | rc.d, pf | Tested (FreeBSD 15.2 virtual machine: install, deploy, rollback, reboot, uninstall, the allowlist in pf). A weaker sandbox than systemd |
 
