@@ -248,7 +248,7 @@ chk "uninstall: services stopped with onestop, their sysrc variables removed, sc
 chk "uninstall: releases/ is removed with rm -rfx, never --one-file-system" 'called "rm -rfx -- $T/opt/c15t-platform/releases" && ! called "--one-file-system"'
 chk "uninstall: the nginx test comes before the reload" '(($(line_of "nginx -t") > 0)) && (($(line_of "nginx -t") < $(line_of "service nginx onereload")))'
 chk "uninstall: the nginx files in conf.d are removed, a file that is not ours stays" '[[ ! -e $T/usr/local/etc/nginx/conf.d/c15t-upstreams.conf && ! -e $T/usr/local/etc/nginx/snippets/c15t.conf && -f $T/usr/local/etc/nginx/conf.d/other.conf ]]'
-chk "uninstall: env files, the real_ip file and the pf files are kept; the user hint is pw userdel" '[[ -f $T/usr/local/etc/c15t-platform/consent-api.env && -f $T/usr/local/etc/nginx/conf.d/cloudflare-realip.conf && -f $T/usr/local/etc/pf.d/c15t-cloudflare.table && -f $T/usr/local/etc/pf.d/c15t-cloudflare.pf.conf ]] && has "pw userdel" && no_forbidden'
+chk "uninstall: env files, the real_ip file and the pf files are kept; the user hint is pw userdel" '[[ -f $T/usr/local/etc/c15t-platform/consent-api.env && -f $T/usr/local/etc/nginx/conf.d/cloudflare-realip.conf && -f $T/usr/local/etc/pf.d/c15t-cloudflare.table && -f $T/usr/local/etc/pf.d/c15t-cloudflare.pf.conf ]] && has "pw userdel" && ! has "disabling cloudflare-ips.timer" && has "periodic directory" && no_forbidden'
 before=$(snap "$T")
 : >"$CALLS"
 run_deploy uninstall
@@ -273,7 +273,7 @@ run_deploy uninstall --remove-cloudflare --dry-run
 chk "the same with --dry-run: a warning, exit 0" '((RC == 0)) && has "a real run stops here"'
 : >"$T/etc/pf.conf"
 run_deploy uninstall --remove-cloudflare
-chk "after the include line is gone from pf.conf the same command succeeds and removes the pf files" '((RC == 0)) && [[ ! -e $T/usr/local/etc/pf.d/c15t-cloudflare.table && ! -e $T/usr/local/etc/pf.d/c15t-cloudflare.pf.conf ]]'
+chk "after the include line is gone from pf.conf the same command succeeds, removes the pf files and names the command that empties the table" '((RC == 0)) && [[ ! -e $T/usr/local/etc/pf.d/c15t-cloudflare.table && ! -e $T/usr/local/etc/pf.d/c15t-cloudflare.pf.conf ]] && has "-T kill"'
 
 installed_host
 rm "$T/usr/local/etc/rc.d/c15t-dashboard-api"

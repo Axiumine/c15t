@@ -533,8 +533,17 @@ resolve_release_id() {
   printf '%s' "$id"
 }
 
+# is_git_tree: true for a git checkout. git refuses a checkout that another user owns ("dubious ownership", for example
+# doas or a plain root shell on your clone; sudo is fine, git honours SUDO_UID). That is no reason to deploy the whole
+# working tree under a timestamp, with uncommitted and untracked files, so stop and say so.
 is_git_tree() {
-  command -v "$GIT_BIN" >/dev/null 2>&1 && "$GIT_BIN" -C "$C15T_SRC_DIR" rev-parse --git-dir >/dev/null 2>&1
+  local err
+  command -v "$GIT_BIN" >/dev/null 2>&1 || return 1
+  err=$(LC_ALL=C "$GIT_BIN" -C "$C15T_SRC_DIR" rev-parse --git-dir 2>&1 >/dev/null) && return 0
+  if [[ $err == *"dubious ownership"* ]]; then
+    die "${err%%$'\n'*}. Run deploy.sh as the owner of the checkout (it calls ${SUDO[0]:-sudo} itself), or tell git to trust it: git config --global --add safe.directory $C15T_SRC_DIR"
+  fi
+  return 1
 }
 
 # missing_tool_hint: appended to "missing tool: x" when deploy.sh itself runs under sudo. sudo replaces PATH with its
@@ -1338,6 +1347,8 @@ uninstall_services() {
     if [[ $u == cloudflare-ips.service ]]; then   # a oneshot without [Install]: stop it, nothing to disable
       log "stopping $u"
       svc_stop "$u" || die "could not stop $u. The units are still installed; fix that and run uninstall again."
+    elif [[ $u == cloudflare-ips.timer && $INIT != systemd ]]; then   # no timer here: the weekly script is a file in the periodic directory
+      log "the weekly refresh is a script in the periodic directory: removed with the unit files"
     else
       log "stopping and disabling $u"
       svc_disable_now "$u" || die "could not stop and disable $u. The unit files and /opt are still in place; fix that and run uninstall again."
@@ -1377,7 +1388,7 @@ uninstall_nft() {
   fi
   if [[ $INIT == freebsd ]]; then
     # The loaded pf table and rules are left as they are: emptying the table while the rules stay would block every visitor.
-    log "pf: the rules and the table that are loaded stay in the kernel until the next: service pf reload"
+    log "pf: the rules stay loaded until the next: service pf reload. The table stays until a reboot, or: $PFCTL_BIN -t c15t_cloudflare -T kill (nothing refers to it once the rules are gone)"
   elif ((DRY_RUN)); then
     log "[dry-run] ${SUDO[*]} $NFT_BIN delete table inet c15t_cloudflare   (only when it is loaded)"
   elif command -v "$NFT_BIN" >/dev/null 2>&1 && "${SUDO[@]}" "$NFT_BIN" list table inet c15t_cloudflare >/dev/null 2>&1; then
