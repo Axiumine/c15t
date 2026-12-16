@@ -568,7 +568,7 @@ check_nginx_version() {
   ver=${out#*nginx/}
   [[ $ver =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]] || return 0
   if ((BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3] < 1025001)); then
-    warn "nginx ${BASH_REMATCH[0]} is older than 1.25.1, so \`http2 on;\` in infra/nginx/dashboard.conf is an unknown directive and nginx -t rejects the dashboard vhost. Install a newer nginx (the nginx.org packages; on RHEL 9: dnf module enable nginx:1.26), or write \`listen 443 ssl http2;\` instead in your copy of that vhost."
+    warn "nginx ${BASH_REMATCH[0]} is older than 1.25.1, so \`http2 on;\` in infra/nginx/dashboard.conf is an unknown directive and nginx -t rejects the dashboard vhost. Install a newer nginx (the nginx.org packages; on RHEL 9: dnf module enable nginx:1.26), or, in your copy of that vhost, write \`listen 443 ssl http2;\` (and the same on the [::] line) and delete the line \`http2 on;\`: a vhost with both is still rejected."
   fi
 }
 
