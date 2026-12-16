@@ -50,7 +50,7 @@ the nginx files are in `/etc/nginx/http.d` instead of `conf.d`, and `/etc/c15t-p
 | Other init systems (runit, s6, SysV) | none | Not supported |
 
 "Tested" means: `install`, a first deploy with a real build and migrations, a second deploy, `rollback`, `uninstall`, the
-health checks, a login through the nginx dashboard vhost and the Cloudflare refresh. A report for another distribution is welcome (see issue #12).
+health checks, a login through the nginx dashboard vhost and the Cloudflare refresh. A report for another distribution or release is welcome: open an issue (the first round is issue #12, closed).
 
 ## Requirements
 
