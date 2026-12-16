@@ -102,20 +102,16 @@ yarn dev                                    # consent-api, dashboard-api and Vit
 
 ## Supported platforms
 
-The platform runs on one Linux server behind nginx, with Node.js 26 and a PostgreSQL database. It needs systemd, or OpenRC on Alpine, or rc.d on FreeBSD.
+One server behind nginx, with Node.js 26 and PostgreSQL. It needs systemd, OpenRC (Alpine) or rc.d (FreeBSD). Tested on:
 
-| Distribution | Init system | Tested on |
-|---|---|---|
-| Debian | systemd | Debian 12 and 13 (containers with systemd) |
-| Ubuntu | systemd | Ubuntu 22.04, 24.04 and 26.04 (containers with systemd) |
-| Fedora | systemd | Fedora 44 and 45 (virtual machines, SELinux enforcing, firewalld, reboot) |
-| RHEL family | systemd | Rocky Linux 9.9, AlmaLinux 10.3 and Oracle Linux 9.8 (virtual machines, SELinux enforcing, firewalld, reboot). Not Red Hat Enterprise Linux itself. RHEL 9 needs the `nginx:1.26` module |
-| Alpine Linux | OpenRC | Alpine 3.25 (virtual machine, also a reboot and a hard power-off) and Alpine 3.23 (virtual machine: install, deploy, reboot, uninstall). A weaker sandbox than systemd |
-| FreeBSD | rc.d, pf | FreeBSD 14.5 (UFS and ZFS) and 15.2 (virtual machines, reboot, the allowlist in pf). A weaker sandbox than systemd |
+- Debian 12, 13
+- Ubuntu 22.04, 24.04, 26.04
+- Fedora 44, 45
+- Rocky Linux 9.9, AlmaLinux 10.3, Oracle Linux 9.8
+- Alpine Linux 3.23, 3.25 (OpenRC)
+- FreeBSD 14.5, 15.2 (rc.d, pf)
 
-"Tested" means the whole life cycle: install, deploy, rollback, uninstall, the health checks, a login through the dashboard vhost and the Cloudflare allowlist. Other releases of these distributions probably work; other Linux distributions with systemd and nginx should. The exact versions, what each run covered and what was not tested are in [`docs/installation.md`](./docs/installation.md#supported-distributions).
-
-The packages to install and the per-distribution notes are in [`docs/installation.md`](./docs/installation.md#distribution-notes). Tried it on another distribution or release? [Open an issue](https://github.com/Axiumine/c15t/issues/new) with the result (the first report is [issue #12](https://github.com/Axiumine/c15t/issues/12), closed).
+What each run covered, and the per-distribution notes, are in [`docs/installation.md`](./docs/installation.md#supported-distributions). Tried another distribution? [Open an issue](https://github.com/Axiumine/c15t/issues/new).
 
 To install on a server, follow [`docs/installation.md`](./docs/installation.md). To connect a website, follow [`docs/adding-a-website.md`](./docs/adding-a-website.md).
 
