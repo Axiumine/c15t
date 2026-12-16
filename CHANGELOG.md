@@ -60,12 +60,17 @@ their own "Security" heading and name the advisory.
 - `deploy.sh` checks before the build that `TMPDIR` (or `/tmp`) allows running programs. On a `noexec` file system
   the build used to stop about ten seconds in with `permission denied: tsc`. `missing tool: <name>` says so when
   `deploy.sh` itself runs under `sudo`, where `PATH` is `secure_path` (no `/usr/local/bin` on the RHEL family).
+- `deploy.sh` warns before the build when nginx is older than 1.25.1 (Ubuntu 24.04 has 1.24, RHEL 9 has 1.20): the
+  dashboard vhost uses `http2 on;`, which an older nginx rejects. The docs name the two ways out.
 - RHEL family: tested on Rocky Linux 9.9 and AlmaLinux 10.3 containers. `docs/installation.md` and `README.md` say
   which nginx, Node and PostgreSQL modules to enable, correct the SELinux notes (the `http_port_t` label alone does not
   let nginx reach the upstreams; `httpd_can_network_connect` does), and say not to run `sudo infra/deploy.sh`.
 
 ### Fixed
 
+- A deploy whose new release crash-loops left consent-api down: systemd refused the revert's restart with `Start request
+  repeated too quickly`, so the previous release was not healthy either. Every restart now resets the failed state first.
+  Found on Debian 13 and Ubuntu 24.04, 3 runs out of 3.
 - `update-cloudflare-ips.sh` restored the previous real-IP file with `mv` from a temporary directory when `nginx -t`
   rejected the new one. On SELinux that keeps the `tmp_t` label, which nginx cannot read; it now writes the file next
   to its destination like every other write.

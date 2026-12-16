@@ -560,6 +560,18 @@ check_tmp_exec() {
   if ((DRY_RUN)); then warn "$msg A real deploy stops here."; else die "$msg Nothing was changed."; fi
 }
 
+# check_nginx_version: infra/nginx/dashboard.conf uses `http2 on;`, which nginx knows from 1.25.1 (Ubuntu 24.04 has 1.24, RHEL 9
+# has 1.20). The consent-api snippets work with an older nginx, so this is a warning; the dashboard vhost is what fails nginx -t.
+check_nginx_version() {
+  local out ver
+  out=$("${SUDO[@]}" "$NGINX_BIN" -v 2>&1) || return 0
+  ver=${out#*nginx/}
+  [[ $ver =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]] || return 0
+  if ((BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3] < 1025001)); then
+    warn "nginx ${BASH_REMATCH[0]} is older than 1.25.1, so \`http2 on;\` in infra/nginx/dashboard.conf is an unknown directive and nginx -t rejects the dashboard vhost. Install a newer nginx (the nginx.org packages; on RHEL 9: dnf module enable nginx:1.26), or write \`listen 443 ssl http2;\` instead in your copy of that vhost."
+  fi
+}
+
 preflight() {
   local want node node_major
   ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4))) || die "bash 4.4 or newer is required"
@@ -568,6 +580,7 @@ preflight() {
     command -v "$tool" >/dev/null 2>&1 || die "missing tool: $tool$(missing_tool_hint)"
   done
   check_tmp_exec
+  check_nginx_version
   [[ -d $C15T_SRC_DIR ]] || die "source directory not found: $C15T_SRC_DIR"
   [[ -d $C15T_NGINX_DIR/$NGINX_CONF_D ]] || die "$C15T_NGINX_DIR/$NGINX_CONF_D does not exist (is nginx installed?)"
   [[ -d $C15T_NGINX_DIR/snippets ]] || priv mkdir -p -- "$C15T_NGINX_DIR/snippets"
@@ -748,7 +761,14 @@ switch_current() { # switch_current TARGET: TARGET is relative to $APP_DIR, e.g.
   run mv "$MV_LINK" -- "$APP_DIR/.current.new" "$CURRENT"
 }
 
-restart_services() { local s; for s in $C15T_SERVICES; do svc_restart "$s" || return 1; done; }
+# A release that crash-loops hits the unit's StartLimitBurst; systemd then refuses every restart ("Start request repeated
+# too quickly"), the revert included. Reset the failed state first, so the previous release can start.
+restart_services() {
+  local s
+  # shellcheck disable=SC2086  # C15T_SERVICES is a list of names
+  svc_reset_failed $C15T_SERVICES
+  for s in $C15T_SERVICES; do svc_restart "$s" || return 1; done
+}
 
 health_check() { # health_check NAME URL
   local name=$1 url=$2 deadline=$((SECONDS + C15T_HEALTH_TIMEOUT))

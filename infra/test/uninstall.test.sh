@@ -34,6 +34,10 @@ SRC=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d)
 HOLDER=""
 trap 'rm -rf "$WORK"; if [[ -n $HOLDER ]]; then kill "$HOLDER" 2>/dev/null || true; fi' EXIT
+# The stand-in tools below are run from this directory: a noexec TMPDIR would fail every check with "missing tool".
+printf '#!/bin/sh\nexit 0\n' >"$WORK/exec-probe" && chmod +x "$WORK/exec-probe"
+"$WORK/exec-probe" 2>/dev/null || { echo "the temporary directory ($WORK) does not allow running programs (mounted noexec?): set TMPDIR to a directory that does" >&2; exit 2; }
+rm -f "$WORK/exec-probe"
 pass=0
 fail=0
 
@@ -692,6 +696,39 @@ chk "missing tool: no sudo hint when deploy.sh does not run under sudo" '((RC ==
 RC=0
 OUT=$(SUDO_USER=alice bash -c '. "$1"; missing_tool_hint' _ "$helpers" 2>&1) || RC=$?
 chk "missing tool: under sudo the message says to run deploy.sh as your own user" '((RC == 0)) && has "secure_path" && has "your own user"'
+
+# --- restart_services resets the failed state first (a crash-looping release would otherwise block the revert's restart)
+rs=$WORK/restart-services.sh
+{
+  printf 'svc_reset_failed() { echo "reset $*" >>"$CALLFILE"; }\nsvc_restart() { echo "restart $1" >>"$CALLFILE"; }\n'
+  sed -n '/^restart_services() {/,/^}/p' "$DEPLOY"
+} >"$rs"
+RC=0
+OUT=$(CALLFILE=$WORK/restart-calls C15T_SERVICES="c15t-consent-api c15t-dashboard-api" bash -c ': >"$CALLFILE"; . "$1"; restart_services; cat "$CALLFILE"' _ "$rs" 2>&1) || RC=$?
+chk "restart_services: the failed state is reset once, before the first restart, then every service restarts in order" '((RC == 0)) && [[ $OUT == "reset c15t-consent-api c15t-dashboard-api"$'"'"'\n'"'"'"restart c15t-consent-api"$'"'"'\n'"'"'"restart c15t-dashboard-api" ]]'
+
+# --- the nginx version warning
+nv=$WORK/nginx-version.sh
+{
+  printf 'warn() { echo "WARNING: $*"; }\nSUDO=()\n'
+  sed -n '/^check_nginx_version() {/,/^}/p' "$DEPLOY"
+} >"$nv"
+nginx_says() { # nginx_says "nginx version: nginx/1.24.0 (Ubuntu)"
+  printf '#!/bin/sh\necho "%s" >&2\n' "$1" >"$BIN/nginx-v"
+  chmod +x "$BIN/nginx-v"
+  RC=0
+  OUT=$(NGINX_BIN=$BIN/nginx-v bash -c '. "$1"; check_nginx_version' _ "$nv" 2>&1) || RC=$?
+}
+nginx_says "nginx version: nginx/1.24.0 (Ubuntu)"
+chk "nginx 1.24.0 (Ubuntu 24.04): a warning that names http2 and the way out" '((RC == 0)) && has "WARNING: nginx 1.24.0 is older than 1.25.1" && has "listen 443 ssl http2;"'
+nginx_says "nginx version: nginx/1.20.1"
+chk "nginx 1.20.1 (RHEL 9): warned" '((RC == 0)) && has "nginx 1.20.1 is older"'
+nginx_says "nginx version: nginx/1.25.1"
+chk "nginx 1.25.1: no warning" '((RC == 0)) && [[ -z $OUT ]]'
+nginx_says "nginx version: nginx/1.30.0"
+chk "nginx 1.30.0: no warning" '((RC == 0)) && [[ -z $OUT ]]'
+nginx_says "nginx version: openresty/1.21.4.1"
+chk "a version line it cannot read: no warning, no failure" '((RC == 0)) && [[ -z $OUT ]]'
 
 echo
 echo "$pass passed, $fail failed"

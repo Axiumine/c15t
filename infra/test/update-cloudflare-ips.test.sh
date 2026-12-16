@@ -18,6 +18,10 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SCRIPT=$HERE/../nginx/update-cloudflare-ips.sh
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+# The stand-in tools below are run from this directory: a noexec TMPDIR would fail every check with "missing tool".
+printf '#!/bin/sh\nexit 0\n' >"$WORK/exec-probe" && chmod +x "$WORK/exec-probe"
+"$WORK/exec-probe" 2>/dev/null || { echo "the temporary directory ($WORK) does not allow running programs (mounted noexec?): set TMPDIR to a directory that does" >&2; exit 2; }
+rm -f "$WORK/exec-probe"
 pass=0
 fail=0
 
