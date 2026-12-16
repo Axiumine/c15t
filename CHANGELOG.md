@@ -25,6 +25,13 @@ their own "Security" heading and name the advisory.
   read them as root, with a loader that never evaluates a value), enables the services and crond. nginx files go to
   `http.d` when there is no `conf.d` (`C15T_NGINX_CONF_D`). New `infra/test/openrc.test.sh`, run in CI. See
   `docs/installation.md`, "Supported distributions" and "Alpine Linux", and the table in `README.md`.
+- FreeBSD support. `infra/deploy.sh` picks `INIT=freebsd` by `uname -s` (`C15T_INIT=freebsd` forces it): rc.d scripts in
+  `infra/freebsd/` (`daemon(8)` as supervisor, `proccontrol -m nonewprivs`, the env file read as root), the weekly refresh
+  as a periodic script (`800.c15t-cloudflare-ips`), `service` and `sysrc`, `pw` for the user, every default path below
+  `/usr/local`. The Cloudflare allowlist is a pf table and a pf rules file (`pfctl -T replace`), written by
+  `update-cloudflare-ips.sh`. BSD userland: `mv -h`, `stat -f %m`, `rm -x`, a `sed` and a `chmod` that FreeBSD accepts.
+  Tested on a FreeBSD 15.2 virtual machine. New `infra/test/freebsd.test.sh`, run in CI.
+- The infra test scripts run on FreeBSD as well as Linux (no `stat -c`, `find -printf` or `sed -i`).
 - `docs/installation.md` lists the supported distributions, with notes for Fedora and RHEL (nginx not started after
   install, Node 26, `noexec` `/tmp`, SELinux and firewalld, untested) found by a full run on Fedora 45.
 - `yarn qodana` can read `QODANA_TOKEN` from [Infisical](https://infisical.com): when the token is not in the
@@ -50,9 +57,29 @@ their own "Security" heading and name the advisory.
   of "kept the contents ... Is C15T_APP_DIR the directory you deployed to?".
 - `install` needs `cmp` and `useradd` (or `adduser`) and stops with `missing tool: <name>`. The Requirements say so.
 - The nginx step now says the `conf.d` include must be inside `http { }`.
+- `deploy.sh` checks before the build that `TMPDIR` (or `/tmp`) allows running programs. On a `noexec` file system
+  the build used to stop about ten seconds in with `permission denied: tsc`. `missing tool: <name>` says so when
+  `deploy.sh` itself runs under `sudo`, where `PATH` is `secure_path` (no `/usr/local/bin` on the RHEL family).
+- `deploy.sh` warns before the build when SELinux is enforcing and nginx may not connect to the services
+  (`httpd_can_network_connect` off): the health checks bypass nginx, so such a host looked healthy and answered 503.
+  Fedora 45 with SELinux enforcing, firewalld and a reboot is tested; the docs list what it needs.
+- `deploy.sh` warns before the build when nginx is older than 1.25.1 (Ubuntu 24.04 has 1.24, RHEL 9 has 1.20): the
+  dashboard vhost uses `http2 on;`, which an older nginx rejects. The docs name the two ways out.
+- RHEL family: tested on Rocky Linux 9.9 and AlmaLinux 10.3 containers. `docs/installation.md` and `README.md` say
+  which nginx, Node and PostgreSQL modules to enable, correct the SELinux notes (the `http_port_t` label alone does not
+  let nginx reach the upstreams; `httpd_can_network_connect` does), and say not to run `sudo infra/deploy.sh`.
 
 ### Fixed
 
+- `c15t-cloudflare-nft.service` did not start at boot on SELinux (Fedora, the RHEL family): `NoNewPrivileges=yes` makes
+  SELinux refuse the transition of `nft` to `iptables_t` (`status=203/EXEC`), so the allowlist was missing after a reboot
+  and ports 80 and 443 were open to everyone. The unit now sets `NoNewPrivileges=no` (root, `CAP_NET_ADMIN` only).
+- A deploy whose new release crash-loops left consent-api down: systemd refused the revert's restart with `Start request
+  repeated too quickly`, so the previous release was not healthy either. Every restart now resets the failed state first.
+  Found on Debian 13 and Ubuntu 24.04, 3 runs out of 3.
+- `update-cloudflare-ips.sh` restored the previous real-IP file with `mv` from a temporary directory when `nginx -t`
+  rejected the new one. On SELinux that keeps the `tmp_t` label, which nginx cannot read; it now writes the file next
+  to its destination like every other write.
 - `uninstall` on busybox (`rm` without `--one-file-system`) deleted nothing below `releases/` and failed. It now checks
   `/proc/mounts` for a mount below `releases/` instead.
 - CI: the Semgrep, Trivy and Qodana install steps remove their tool directory in `RUNNER_TEMP` before they create

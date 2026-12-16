@@ -28,6 +28,10 @@ SRC=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d)
 [[ -n $WORK && -d $WORK ]] || { echo "mktemp -d failed" >&2; exit 2; }
 trap 'rm -rf "${WORK:?}"' EXIT
+# The stand-in tools below are run from this directory: a noexec TMPDIR would fail every check with "missing tool".
+printf '#!/bin/sh\nexit 0\n' >"$WORK/exec-probe" && chmod +x "$WORK/exec-probe"
+"$WORK/exec-probe" 2>/dev/null || { echo "the temporary directory ($WORK) does not allow running programs (mounted noexec?): set TMPDIR to a directory that does" >&2; exit 2; }
+rm -f "$WORK/exec-probe"
 pass=0
 fail=0
 
@@ -134,13 +138,23 @@ run_deploy() {
   RC=0
   OUT=$(bash "$DEPLOY" "$@" 2>&1) || RC=$?
 }
-snap() { (cd "$1" && find . -printf '%p|%y|%l|%m\n' | sort && find . -type f -exec sha256sum {} + | sort); }
+# The tests run on Linux and on FreeBSD: no `stat -c` or `find -printf`.
+mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+snap() { # every path with type, link target and mode, plus the checksum of every file
+  (cd "$1" && {
+    find . | sort | while IFS= read -r p; do
+      if [[ -L $p ]]; then printf '%s|l|%s\n' "$p" "$(readlink "$p")"
+      elif [[ -d $p ]]; then printf '%s|d|%s\n' "$p" "$(mode_of "$p")"
+      else printf '%s|f|%s\n' "$p" "$(mode_of "$p")"; fi
+    done
+    find . -type f -exec sha256sum {} + | sort
+  })
+}
 chk() { if eval "$2"; then ok "$1"; else bad "$1" "exit=$RC; output: $(tail -n 12 <<<"$OUT"); calls: $(tr '\n' ';' <"$CALLS")"; fi; }
 has() { [[ $OUT == *"$1"* ]]; }
 called() { grep -qF -- "$1" "$CALLS"; }
 line_of() { grep -nF -- "$1" "$CALLS" | head -1 | cut -d: -f1; }
 no_forbidden() { [[ ! -s $FORBIDDEN ]]; }
-mode_of() { stat -c %a "$1"; }
 
 # ---- install ---------------------------------------------------------------------------------------------
 
@@ -186,10 +200,10 @@ done
 
 bare_host
 unset C15T_INIT
-SYSTEMCTL_BIN=no-such-systemctl run_deploy install --dry-run
-chk "C15T_INIT unset and no systemctl: OpenRC is picked (init.d, not systemd)" '((RC == 0)) && has "installed $T/etc/init.d/c15t-consent-api" && no_forbidden'
+SYSTEMCTL_BIN=no-such-systemctl C15T_HOST_OS=Linux run_deploy install --dry-run
+chk "C15T_INIT unset and no systemctl: OpenRC is picked (init.d, not systemd)" '((RC == 0)) && has "would install $T/etc/init.d/c15t-consent-api" && ! has "installed $T/etc" && no_forbidden'
 C15T_INIT=bogus run_deploy install --dry-run
-chk "C15T_INIT=bogus is refused" '((RC != 0)) && has "C15T_INIT must be systemd or openrc"'
+chk "C15T_INIT=bogus is refused" '((RC != 0)) && has "C15T_INIT must be systemd, openrc or freebsd"'
 
 # ---- uninstall -------------------------------------------------------------------------------------------
 
@@ -207,6 +221,13 @@ before=$(snap "$T")
 : >"$CALLS"
 run_deploy uninstall
 chk "second uninstall: exit 0, nothing changes, no stop, no reload" '((RC == 0)) && [[ $(snap "$T") == "$before" ]] && ! called " stop" && ! called " reload" && has "openrc: no c15t unit files"'
+
+installed_host
+printf '#!/bin/sh\nexec "$@"\n' >"$BIN/doas"
+chmod +x "$BIN/doas"
+C15T_SUDO=doas C15T_USER=nobody run_deploy uninstall
+chk "uninstall with C15T_SUDO=doas: the user hint says doas deluser, not sudo, and the weekly script, not a timer" '((RC == 0)) && has "doas deluser nobody" && ! has "sudo deluser" && has "the c15t-cloudflare-nft init script" && has "weekly refresh script is gone"'
+/bin/rm -f "$BIN/doas"
 
 installed_host
 run_deploy uninstall --remove-cloudflare --purge-config

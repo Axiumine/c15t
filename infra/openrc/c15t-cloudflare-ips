@@ -15,9 +15,9 @@ script=/opt/c15t-platform/current/infra/nginx/update-cloudflare-ips.sh
 
 # c15t_load_env FILE: export the KEY=VALUE lines of a systemd-style EnvironmentFile (# and ; comments,
 # optional quotes). Nothing is evaluated as shell, so a value can hold $, `, ; or spaces and stays text.
-# This block is the same in every c15t OpenRC script; infra/test/openrc-scripts.test.sh checks that.
+# This block is the same in every c15t OpenRC and FreeBSD script; infra/test/openrc.test.sh checks that.
 c15t_load_env() {
-	# shellcheck disable=SC3043  # ash, which OpenRC runs scripts with, has local
+	# shellcheck disable=SC3043  # ash (OpenRC) and FreeBSD's sh have local
 	local line key val
 	[ -r "$1" ] || { echo "c15t: cannot read $1" >&2; return 1; }
 	while IFS= read -r line || [ -n "$line" ]; do

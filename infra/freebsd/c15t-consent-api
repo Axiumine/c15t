@@ -1,0 +1,79 @@
+#!/bin/sh
+# shellcheck shell=sh disable=SC1091,SC2034
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Axiumine
+
+# PROVIDE: c15t_consent_api
+# REQUIRE: NETWORKING DAEMON
+# KEYWORD: shutdown
+
+# c15t consent-api: FreeBSD rc.d counterpart of infra/systemd/c15t-consent-api.service. The internal multi-tenant c15t backend.
+#
+# Runs node as user c15t under daemon(8): it restarts the process 2 seconds after it exits (-r -R 2), writes the
+# supervisor's pid to /var/run/c15t, and sends the output to syslog (daemon.notice, tag c15t-consent-api: grep it in
+# /var/log/messages). `current` is a symlink switched by infra/deploy.sh and resolved at every (re)start. The
+# secrets and the bind address live in /usr/local/etc/c15t-platform/consent-api.env (root, mode 0600): this script reads
+# the file as root, in start_precmd, and the service, which runs as c15t, cannot read it. TZ=UTC is required: c15t
+# stores timestamps without a time zone.
+#
+# Not available here, because FreeBSD has no equivalent of the systemd sandbox (ProtectSystem, PrivateTmp, the
+# system call filter, the hidden /usr/local/etc/c15t-platform). What is kept: a non-root user, an env file it cannot
+# read, umask 0077, no_new_privs (proccontrol -m nonewprivs), and the open files limit.
+#
+#   sysrc c15t_consent_api_enable=YES       # infra/deploy.sh install does this
+#
+# Settings (sysrc): c15t_consent_api_user (c15t), c15t_consent_api_dir, c15t_consent_api_envfile, c15t_consent_api_limits (-n 65535)
+
+. /etc/rc.subr
+
+name="c15t_consent_api"
+rcvar="c15t_consent_api_enable"
+desc="c15t consent-api service"
+
+load_rc_config $name
+: "${c15t_consent_api_enable:=NO}"
+: "${c15t_consent_api_user:=c15t}"
+: "${c15t_consent_api_dir:=/opt/c15t-platform/current/apps/consent-api}"
+: "${c15t_consent_api_envfile:=/usr/local/etc/c15t-platform/consent-api.env}"
+: "${c15t_consent_api_limits:=-n 65535}"
+
+pidfile="/var/run/c15t/${name}.pid"
+procname="/usr/sbin/daemon"
+command="/usr/sbin/daemon"
+command_args="-f -r -R 2 -P ${pidfile} -S -l daemon -s notice -T c15t-consent-api /usr/bin/proccontrol -m nonewprivs -s enable /usr/local/bin/node dist/server.js"
+start_precmd="c15t_prestart"
+
+# c15t_load_env FILE: export the KEY=VALUE lines of a systemd-style EnvironmentFile (# and ; comments,
+# optional quotes). Nothing is evaluated as shell, so a value can hold $, `, ; or spaces and stays text.
+# This block is the same in every c15t OpenRC and FreeBSD script; infra/test/openrc.test.sh checks that.
+c15t_load_env() {
+	# shellcheck disable=SC3043  # ash (OpenRC) and FreeBSD's sh have local
+	local line key val
+	[ -r "$1" ] || { echo "c15t: cannot read $1" >&2; return 1; }
+	while IFS= read -r line || [ -n "$line" ]; do
+		line=${line#"${line%%[![:space:]]*}"}
+		case $line in '' | '#'* | ';'*) continue ;; esac
+		case $line in *=*) ;; *) continue ;; esac
+		key=${line%%=*}
+		key=${key%"${key##*[![:space:]]}"}
+		case $key in '' | [0-9]* | *[!A-Za-z0-9_]*) continue ;; esac
+		val=${line#*=}
+		val=${val#"${val%%[![:space:]]*}"}
+		val=${val%"${val##*[![:space:]]}"}
+		case $val in
+			\"*\") val=${val#\"}; val=${val%\"} ;;
+			\'*\') val=${val#\'}; val=${val%\'} ;;
+		esac
+		export "$key=$val"
+	done <"$1"
+}
+
+c15t_prestart() {
+	install -d -o "${c15t_consent_api_user}" -m 0755 /var/run/c15t || return 1
+	umask 0077
+	export NODE_ENV=production TZ=UTC
+	c15t_load_env "${c15t_consent_api_envfile}" || return 1
+	cd "${c15t_consent_api_dir}" || return 1
+}
+
+run_rc_command "$1"

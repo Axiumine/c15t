@@ -102,14 +102,15 @@ yarn dev                                    # consent-api, dashboard-api and Vit
 
 ## Supported platforms
 
-The platform runs on one Linux server behind nginx, with Node.js 26 and a PostgreSQL database. It needs systemd, or OpenRC on Alpine.
+The platform runs on one Linux server behind nginx, with Node.js 26 and a PostgreSQL database. It needs systemd, or OpenRC on Alpine, or rc.d on FreeBSD.
 
 | Distribution | Init system | Status |
 |---|---|---|
 | Debian, Ubuntu | systemd | Reference layout, used by the examples |
-| Fedora | systemd | Tested (Fedora 45 container: install, deploy, rollback, uninstall). SELinux enforcing and firewalld not tested |
-| RHEL, Rocky Linux, AlmaLinux | systemd | Expected to work like Fedora, not tested |
-| Alpine Linux | OpenRC | Tested (Alpine 3.25 container). A weaker sandbox than systemd |
+| Fedora | systemd | Tested (Fedora 45 container: install, deploy, rollback, uninstall). SELinux enforcing, firewalld and a reboot tested (a virtual machine) |
+| RHEL, Rocky Linux, AlmaLinux | systemd | Tested (Rocky Linux 9.9 and AlmaLinux 10.3, virtual machines with SELinux enforcing: install, deploy, rollback, reboot, uninstall, firewalld with the Cloudflare allowlist). RHEL 9 needs the `nginx:1.26` module |
+| Alpine Linux | OpenRC | Tested (Alpine 3.25 container and virtual machine: install, deploy, rollback, reboot and hard power-off, uninstall). A weaker sandbox than systemd |
+| FreeBSD | rc.d, pf | Tested (FreeBSD 15.2 virtual machine: install, deploy, rollback, reboot, uninstall, the allowlist in pf). A weaker sandbox than systemd |
 
 Details, the packages to install and the per-distribution notes are in [`docs/installation.md`](./docs/installation.md#supported-distributions). Tried it on another distribution? Report it in [issue #12](https://github.com/Axiumine/c15t/issues/12).
 

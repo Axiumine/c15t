@@ -38,7 +38,7 @@ Node.js 26 LTS and TypeScript (strict, ESM only), Yarn 4 through Corepack (no np
 - `apps/dashboard-web/index.html` carries `<meta name="robots" content="noindex, nofollow">` and `public/robots.txt` is `Disallow: /`.
 - `packages/db` holds the Drizzle schema for `app`, its migrations and the generated c15t read types (`yarn db:pull-c15t`). `infra/postgres/init.sql` creates the roles, schemas and grants.
 - `c15t-backend.config.ts` is the config of the c15t migration CLI.
-- `infra/test/` is the test-only nginx container plus `nginx-snippet.test.sh` (needs Docker), `update-cloudflare-ips.test.sh`, `uninstall.test.sh` and `openrc.test.sh` (the OpenRC side of install and uninstall, and the scripts in `infra/openrc/`; no Docker, no root; run in CI).
+- `infra/test/` is the test-only nginx container plus `nginx-snippet.test.sh` (needs Docker), `update-cloudflare-ips.test.sh`, `uninstall.test.sh`, `openrc.test.sh` (the OpenRC side of install and uninstall, and the scripts in `infra/openrc/`) and `freebsd.test.sh` (the same for FreeBSD: rc.d, pf, `pw`, `sysrc`, and the scripts in `infra/freebsd/`); no Docker, no root; run in CI.
 - `eslint.config.mjs` is type-aware through each workspace's `tsconfig.json` + `tsconfig.test.json`, and `tsconfig.tools.json` for configs and e2e.
 - `stryker.config.mjs`, `vitest.mutation.config.ts` and `tsconfig.mutation.json` are the mutation-testing setup (`yarn mutation`); it never touches a database.
 - `scripts/check-code-caps.ts` (+ `scripts/code-caps/`) and `.code-caps-baseline.json` are the size caps with a ratchet baseline (`yarn code-caps`).

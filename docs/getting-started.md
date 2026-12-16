@@ -9,7 +9,7 @@ These steps set up a development machine. To install the platform on a server, s
 
 - Node.js 26 LTS at `/usr/bin/node` (from NodeSource, for example; `engines.node` and `.nvmrc` pin it), then `npm install -g corepack && corepack enable` for Yarn 4 (Node 26 does not bundle Corepack)
 - Network access to the Patroni cluster through its internal DNS names: the primary, and optionally the replicas, plus `pg_hba` entries for roles `c15t_api` and `dashboard` added through the Patroni config
-- nginx 1.25.1 or newer (`http2 on;`) with `ngx_http_realip_module` (included in the Debian and Ubuntu packages)
+- nginx 1.25.1 or newer (`http2 on;`) with `ngx_http_realip_module` (included in the Debian and Ubuntu packages). Debian 13 has 1.26; Ubuntu 24.04 has 1.24, so use the nginx.org packages there, or add `http2` to both `listen` lines of your copy of the dashboard vhost (`listen 443 ssl http2;`) and delete the line `http2 on;`
 - Every website and the dashboard on Cloudflare (proxied), plus a firewall (nftables or ufw)
 
 ## 1. Get the source, install and configure

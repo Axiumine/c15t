@@ -34,6 +34,10 @@ SRC=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d)
 HOLDER=""
 trap 'rm -rf "$WORK"; if [[ -n $HOLDER ]]; then kill "$HOLDER" 2>/dev/null || true; fi' EXIT
+# The stand-in tools below are run from this directory: a noexec TMPDIR would fail every check with "missing tool".
+printf '#!/bin/sh\nexit 0\n' >"$WORK/exec-probe" && chmod +x "$WORK/exec-probe"
+"$WORK/exec-probe" 2>/dev/null || { echo "the temporary directory ($WORK) does not allow running programs (mounted noexec?): set TMPDIR to a directory that does" >&2; exit 2; }
+rm -f "$WORK/exec-probe"
 pass=0
 fail=0
 
@@ -105,7 +109,7 @@ use_host() {
   : >"$ACTIVE"
   unset FAKE_NGINX_FAIL FAKE_NFT_LOADED FAKE_SYSTEMCTL_FAIL FAKE_STOP_NOOP FAKE_NGINX_HANG_ON C15T_APP_DIR C15T_ENV_DIR C15T_NGINX_DIR C15T_SYSTEMD_DIR \
     C15T_NFT_DIR C15T_SERVICES SUDO_USER DRY_RUN
-  export C15T_ROOT=$1 C15T_SUDO='' C15T_SRC_DIR=$SRC
+  export C15T_ROOT=$1 C15T_SUDO='' C15T_SRC_DIR=$SRC C15T_INIT=systemd
   export SYSTEMCTL_BIN=$BIN/systemctl NGINX_BIN=$BIN/nginx NFT_BIN=$BIN/nft USERADD_BIN=$BIN/useradd
   export FAKE_NGINX_DIR=$1/etc/nginx
   C15T_USER=$(id -un)
@@ -167,8 +171,22 @@ run_deploy() {
   OUT=$(bash "$DEPLOY" "$@" 2>&1) || RC=$?
 }
 
+# The tests run on Linux (GNU userland) and on FreeBSD, so no `stat -c`, `find -printf` or `sed -i` below: these helpers
+# take the GNU form when it works and the BSD form when it does not.
+mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+size_of() { stat -c %s "$1" 2>/dev/null || stat -f %z "$1"; }
+owner_info() { if stat -c %a / >/dev/null 2>&1; then stat -c '%n %a %u %g' "$@"; else stat -f '%N %Lp %u %g' "$@"; fi; }
+file_info() { if stat -c %a / >/dev/null 2>&1; then stat -c '%n %a %u %g %s %Y' "$@"; else stat -f '%N %Lp %u %g %z %m' "$@"; fi; }
+sed_i() { local expr=$1 f=$2; sed "$expr" "$f" >"$f.sedtmp" && mv "$f.sedtmp" "$f"; }   # sed -i, which BSD sed writes differently
 snap() { # every path with type, link target and mode, plus the checksum of every file
-  (cd "$1" && find . -printf '%p|%y|%l|%m\n' | sort && find . -type f -exec sha256sum {} + | sort)
+  (cd "$1" && {
+    find . | sort | while IFS= read -r p; do
+      if [[ -L $p ]]; then printf '%s|l|%s\n' "$p" "$(readlink "$p")"
+      elif [[ -d $p ]]; then printf '%s|d|%s\n' "$p" "$(mode_of "$p")"
+      else printf '%s|f|%s\n' "$p" "$(mode_of "$p")"; fi
+    done
+    find . -type f -exec sha256sum {} + | sort
+  })
 }
 paths() { (cd "$1" && find . -mindepth 1 | sort); }
 
@@ -351,7 +369,7 @@ chk "nginx -t fails after the removal: non-zero exit" '((RC != 0))'
 chk "nginx -t fails after the removal: every file is back (nothing at all differs)" '[[ $(snap "$T") == "$before" ]]'
 chk "nginx -t fails after the removal: no reload, no service touched, no nft change" '[[ -z $(mutating_calls) ]]'
 chk "nginx -t fails after the removal: names the vhost to fix" 'has "website.conf"'
-sed -i '/snippets\/c15t.conf/d' "$T/etc/nginx/sites-enabled/website.conf"   # the operator removes the include line
+sed_i '/snippets\/c15t.conf/d' "$T/etc/nginx/sites-enabled/website.conf"   # the operator removes the include line
 run_deploy uninstall
 chk "after the vhost is fixed the next run succeeds" '((RC == 0)) && [[ ! -e $T/etc/nginx/snippets/c15t.conf ]]'
 
@@ -402,7 +420,7 @@ chk "install dry run: changes nothing, calls no tool" '[[ $(snap "$T") == "$befo
 
 run_deploy install
 chk "install: exit 0" '((RC == 0))'
-chk "install: config dir 0750, config files empty and 0600" '[[ $(stat -c %a "$T/etc/c15t-platform") == 750 && $(stat -c "%a %s" "$T/etc/c15t-platform/consent-api.env") == "600 0" && $(stat -c "%a %s" "$T/etc/c15t-platform/dashboard-api.env") == "600 0" ]]'
+chk "install: config dir 0750, config files empty and 0600" '[[ $(mode_of "$T/etc/c15t-platform") == 750 && $(mode_of "$T/etc/c15t-platform/consent-api.env") == 600 && $(size_of "$T/etc/c15t-platform/consent-api.env") == 0 && $(mode_of "$T/etc/c15t-platform/dashboard-api.env") == 600 && $(size_of "$T/etc/c15t-platform/dashboard-api.env") == 0 ]]'
 chk "install: /opt/c15t-platform exists" '[[ -d $T/opt/c15t-platform ]]'
 chk "install: every unit of infra/systemd is copied unchanged" 'for f in "$SRC"/infra/systemd/*; do cmp -s "$f" "$T/etc/systemd/system/$(basename "$f")" || exit 1; done'
 chk "install: daemon-reload, enable both services, enable the timer; nothing is started" 'called "systemctl daemon-reload" && called "systemctl enable c15t-consent-api.service c15t-dashboard-api.service" && called "systemctl enable --now cloudflare-ips.timer" && ! called "systemctl start" && ! called "systemctl restart"'
@@ -456,9 +474,9 @@ chmod 0700 "$T/opt/c15t-platform"
 echo "DASHBOARD_API_PORT=4200" >"$T/etc/c15t-platform/dashboard-api.env"
 chmod 0644 "$T/etc/c15t-platform/dashboard-api.env"
 # (the mtime of the config directory changes when consent-api.env is created in it, so only the file's mtime counts)
-before=$(cd "$T" && stat -c '%n %a %u %g' etc/c15t-platform opt/c15t-platform; stat -c '%n %a %u %g %s %Y' etc/c15t-platform/dashboard-api.env)
+before=$(cd "$T" && owner_info etc/c15t-platform opt/c15t-platform; file_info etc/c15t-platform/dashboard-api.env)
 run_deploy install
-chk "install: an existing config dir, app dir and env file keep mode and owner; the env file keeps size and mtime too" '((RC == 0)) && [[ $(cd "$T" && stat -c "%n %a %u %g" etc/c15t-platform opt/c15t-platform; stat -c "%n %a %u %g %s %Y" etc/c15t-platform/dashboard-api.env) == "$before" ]] && [[ -f $T/etc/c15t-platform/consent-api.env && $(<"$T/etc/c15t-platform/dashboard-api.env") == DASHBOARD_API_PORT=4200 ]]'
+chk "install: an existing config dir, app dir and env file keep mode and owner; the env file keeps size and mtime too" '((RC == 0)) && [[ $(cd "$T" && owner_info etc/c15t-platform opt/c15t-platform; file_info etc/c15t-platform/dashboard-api.env) == "$before" ]] && [[ -f $T/etc/c15t-platform/consent-api.env && $(<"$T/etc/c15t-platform/dashboard-api.env") == DASHBOARD_API_PORT=4200 ]]'
 
 for bad_services in nginx "c15t-consent-api nginx" "*" "c15t-../x"; do
   bare_host
@@ -581,7 +599,7 @@ chk "the boot unit is running (the table is loaded): kept and not stopped withou
 fresh_host
 rm "$T/etc/nginx/snippets/c15t-dashboard-headers.conf"
 mkdir "$T/etc/nginx/snippets/c15t-dashboard-headers.conf"
-sed -i '/c15t-dashboard-headers/d' "$T/etc/nginx/sites-available/c15t-dashboard.conf"
+sed_i '/c15t-dashboard-headers/d' "$T/etc/nginx/sites-available/c15t-dashboard.conf"
 run_deploy uninstall
 chk "a directory where a snippet file should be is not touched" '((RC == 0)) && [[ -d $T/etc/nginx/snippets/c15t-dashboard-headers.conf && ! -e $T/etc/nginx/snippets/c15t.conf ]]'
 
@@ -648,6 +666,96 @@ chk "an empty /opt/c15t-platform (install only): removed, and no lock or log fil
 mkdir -p "$T/opt/c15t-platform"
 run_deploy uninstall --dry-run
 chk "dry run on an empty /opt/c15t-platform: creates no lock file" '((RC == 0)) && [[ -z $(ls -A "$T/opt/c15t-platform") ]]'
+
+# --- preflight helpers, taken out of deploy.sh: the noexec probe and the sudo hint
+# (the probe runs in a user namespace with a tmpfs mounted noexec; skipped where unshare cannot do that)
+helpers=$WORK/preflight-helpers.sh
+{
+  printf 'log() { printf "%%s\n" "$*"; }\nwarn() { log "WARNING: $*"; }\ndie() { log "ERROR: $*"; exit 1; }\n'
+  sed -n '/^missing_tool_hint() {/,/^}/p;/^check_tmp_exec() {/,/^}/p' "$DEPLOY"
+} >"$helpers"
+probe() { # probe DRY_RUN: run check_tmp_exec with TMPDIR on a noexec tmpfs
+  unshare -rm bash -c 'set -euo pipefail; . "$1"; DRY_RUN=$2; mkdir -p "$3"; mount -t tmpfs -o noexec tmpfs "$3"; TMPDIR=$3 check_tmp_exec; echo "returned 0"' _ "$helpers" "$1" "$WORK/noexec-$1" 2>&1
+}
+if unshare -rm true 2>/dev/null; then
+  RC=0
+  OUT=$(probe 0) || RC=$?
+  chk "noexec TMPDIR: a real deploy stops before the build and names TMPDIR" '((RC != 0)) && has "does not allow running programs" && has "Set TMPDIR" && has "Nothing was changed"'
+  RC=0
+  OUT=$(probe 1) || RC=$?
+  chk "noexec TMPDIR: a dry run warns and goes on" '((RC == 0)) && has "WARNING" && has "A real deploy stops here" && has "returned 0"'
+else
+  echo "skip noexec TMPDIR checks (no user namespaces here)"
+fi
+RC=0
+OUT=$(TMPDIR=$WORK bash -c 'set -euo pipefail; . "$1"; DRY_RUN=0; check_tmp_exec; echo "returned 0"' _ "$helpers" 2>&1) || RC=$?
+chk "a TMPDIR that allows execution: the probe passes and leaves no file behind" '((RC == 0)) && has "returned 0" && ! compgen -G "$WORK/c15t-exec.*" >/dev/null'
+RC=0
+OUT=$(env -u SUDO_USER bash -c '. "$1"; missing_tool_hint' _ "$helpers" 2>&1) || RC=$?
+chk "missing tool: no sudo hint when deploy.sh does not run under sudo" '((RC == 0)) && [[ -z $OUT ]]'
+RC=0
+OUT=$(SUDO_USER=alice bash -c '. "$1"; missing_tool_hint' _ "$helpers" 2>&1) || RC=$?
+chk "missing tool: under sudo the message says to run deploy.sh as your own user" '((RC == 0)) && has "secure_path" && has "your own user"'
+
+# --- restart_services resets the failed state first (a crash-looping release would otherwise block the revert's restart)
+rs=$WORK/restart-services.sh
+{
+  printf 'svc_reset_failed() { echo "reset $*" >>"$CALLFILE"; }\nsvc_restart() { echo "restart $1" >>"$CALLFILE"; }\n'
+  sed -n '/^restart_services() {/,/^}/p' "$DEPLOY"
+} >"$rs"
+RC=0
+OUT=$(CALLFILE=$WORK/restart-calls C15T_SERVICES="c15t-consent-api c15t-dashboard-api" bash -c ': >"$CALLFILE"; . "$1"; restart_services; cat "$CALLFILE"' _ "$rs" 2>&1) || RC=$?
+chk "restart_services: the failed state is reset once, before the first restart, then every service restarts in order" '((RC == 0)) && [[ $OUT == "reset c15t-consent-api c15t-dashboard-api"$'"'"'\n'"'"'"restart c15t-consent-api"$'"'"'\n'"'"'"restart c15t-dashboard-api" ]]'
+
+# --- the nginx version warning
+nv=$WORK/nginx-version.sh
+{
+  printf 'warn() { echo "WARNING: $*"; }\nSUDO=()\n'
+  sed -n '/^check_nginx_version() {/,/^}/p' "$DEPLOY"
+} >"$nv"
+nginx_says() { # nginx_says "nginx version: nginx/1.24.0 (Ubuntu)"
+  printf '#!/bin/sh\necho "%s" >&2\n' "$1" >"$BIN/nginx-v"
+  chmod +x "$BIN/nginx-v"
+  RC=0
+  OUT=$(NGINX_BIN=$BIN/nginx-v bash -c '. "$1"; check_nginx_version' _ "$nv" 2>&1) || RC=$?
+}
+nginx_says "nginx version: nginx/1.24.0 (Ubuntu)"
+chk "nginx 1.24.0 (Ubuntu 24.04): a warning that names http2 and the way out" '((RC == 0)) && has "WARNING: nginx 1.24.0 is older than 1.25.1" && has "listen 443 ssl http2;"'
+nginx_says "nginx version: nginx/1.20.1"
+chk "nginx 1.20.1 (RHEL 9): warned" '((RC == 0)) && has "nginx 1.20.1 is older"'
+nginx_says "nginx version: nginx/1.25.1"
+chk "nginx 1.25.1: no warning" '((RC == 0)) && [[ -z $OUT ]]'
+nginx_says "nginx version: nginx/1.30.0"
+chk "nginx 1.30.0: no warning" '((RC == 0)) && [[ -z $OUT ]]'
+nginx_says "nginx version: openresty/1.21.4.1"
+chk "a version line it cannot read: no warning, no failure" '((RC == 0)) && [[ -z $OUT ]]'
+
+# --- the SELinux warning: only when enforcing and neither boolean lets nginx connect
+se=$WORK/selinux.sh
+{
+  printf 'warn() { echo "WARNING: $*"; }\n'
+  sed -n '/^check_selinux() {/,/^}/p' "$DEPLOY"
+} >"$se"
+selinux_says() { # selinux_says MODE "getsebool output"
+  printf '#!/bin/sh\necho "%s"\n' "$1" >"$BIN/getenforce"
+  printf '#!/bin/sh\nprintf "%%s\\n" "%s"\n' "$2" >"$BIN/getsebool"
+  chmod +x "$BIN/getenforce" "$BIN/getsebool"
+  RC=0
+  OUT=$(bash -c '. "$1"; check_selinux' _ "$se" 2>&1) || RC=$?
+}
+selinux_says Enforcing "httpd_can_network_connect --> off
+httpd_can_network_relay --> off"
+chk "SELinux enforcing, both booleans off: warns with the setsebool command" '((RC == 0)) && has "SELinux is enforcing and httpd_can_network_connect is off" && has "setsebool -P httpd_can_network_connect 1"'
+selinux_says Enforcing "httpd_can_network_connect --> on
+httpd_can_network_relay --> off"
+chk "SELinux enforcing, httpd_can_network_connect on: no warning" '((RC == 0)) && [[ -z $OUT ]]'
+selinux_says Permissive "httpd_can_network_connect --> off
+httpd_can_network_relay --> off"
+chk "SELinux permissive: no warning" '((RC == 0)) && [[ -z $OUT ]]'
+/bin/rm -f "$BIN/getenforce" "$BIN/getsebool"
+RC=0
+OUT=$(PATH=$BIN "$BASH" -c '. "$1"; check_selinux' _ "$se" 2>&1) || RC=$?   # only the stand-ins on PATH: no real getenforce
+chk "no getenforce on the host (Debian, Alpine, FreeBSD): silent, exit 0" '((RC == 0)) && [[ -z $OUT ]]'
 
 echo
 echo "$pass passed, $fail failed"
