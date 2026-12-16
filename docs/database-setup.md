@@ -47,7 +47,7 @@ psql -v ON_ERROR_STOP=1 \
      -d postgres -f infra/postgres/init.sql
 ```
 
-Connect as your superuser (add `-h`, `-U` or a connection URL as needed). `db` defaults to
+Connect as your superuser (add `-h`, `-U` or a connection URL as needed). With `sudo -u postgres psql` the `postgres` user must be able to read the file, which it cannot when the checkout is under `/home` (`permission denied`): leave `-f` out and feed the file on standard input, `... -d postgres < infra/postgres/init.sql`. `db` defaults to
 `consent_dev`; use another name for production.
 
 What the script does:
