@@ -216,7 +216,7 @@ run_deploy uninstall
 chk "uninstall: services stopped, taken out of the runlevel, scripts and /opt removed" '((RC == 0)) && called "rc-service c15t-consent-api stop" && called "rc-update del c15t-consent-api default" && called "rc-update del c15t-dashboard-api default" && [[ ! -e $T/etc/init.d/c15t-consent-api && ! -e $T/etc/init.d/c15t-dashboard-api && ! -e $T/opt/c15t-platform && ! -e $T/etc/periodic/weekly/c15t-cloudflare-ips ]]'
 chk "uninstall: the nginx test comes before the reload, the services stop after" '(($(line_of "nginx -t") > 0)) && (($(line_of "nginx -t") < $(line_of "rc-service nginx reload")))'
 chk "uninstall: the nginx files in http.d are removed, a file that is not ours stays" '[[ ! -e $T/etc/nginx/http.d/c15t-upstreams.conf && ! -e $T/etc/nginx/snippets/c15t.conf && -f $T/etc/nginx/http.d/other.conf ]]'
-chk "uninstall: the env files and the Cloudflare real_ip file are kept, crond is not touched, the user hint is deluser" '[[ -f $T/etc/c15t-platform/consent-api.env && -f $T/etc/nginx/http.d/cloudflare-realip.conf ]] && ! called "rc-update del crond" && ! called "rc-service crond stop" && has "deluser" && no_forbidden'
+chk "uninstall: the env files and the Cloudflare real_ip file are kept, crond is not touched, the user hint is deluser" '[[ -f $T/etc/c15t-platform/consent-api.env && -f $T/etc/nginx/http.d/cloudflare-realip.conf ]] && ! called "rc-update del crond" && ! called "rc-service crond stop" && has "deluser" && ! has "disabling cloudflare-ips.timer" && has "periodic directory" && no_forbidden'
 before=$(snap "$T")
 : >"$CALLS"
 run_deploy uninstall

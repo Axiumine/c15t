@@ -1347,6 +1347,8 @@ uninstall_services() {
     if [[ $u == cloudflare-ips.service ]]; then   # a oneshot without [Install]: stop it, nothing to disable
       log "stopping $u"
       svc_stop "$u" || die "could not stop $u. The units are still installed; fix that and run uninstall again."
+    elif [[ $u == cloudflare-ips.timer && $INIT != systemd ]]; then   # no timer here: the weekly script is a file in the periodic directory
+      log "the weekly refresh is a script in the periodic directory: removed with the unit files"
     else
       log "stopping and disabling $u"
       svc_disable_now "$u" || die "could not stop and disable $u. The unit files and /opt are still in place; fix that and run uninstall again."
@@ -1386,7 +1388,7 @@ uninstall_nft() {
   fi
   if [[ $INIT == freebsd ]]; then
     # The loaded pf table and rules are left as they are: emptying the table while the rules stay would block every visitor.
-    log "pf: the rules and the table that are loaded stay in the kernel until the next: service pf reload"
+    log "pf: the rules stay loaded until the next: service pf reload. The table stays until a reboot, or: $PFCTL_BIN -t c15t_cloudflare -T kill (nothing refers to it once the rules are gone)"
   elif ((DRY_RUN)); then
     log "[dry-run] ${SUDO[*]} $NFT_BIN delete table inet c15t_cloudflare   (only when it is loaded)"
   elif command -v "$NFT_BIN" >/dev/null 2>&1 && "${SUDO[@]}" "$NFT_BIN" list table inet c15t_cloudflare >/dev/null 2>&1; then

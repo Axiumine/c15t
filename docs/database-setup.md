@@ -81,6 +81,7 @@ BETTER_AUTH_URL=http://127.0.0.1:5173
 - A local database uses `127.0.0.1` as the host. A shared server uses its DNS name, for example
   `postgres.example.lan`.
 - A PostgreSQL package from Fedora or RHEL ships `pg_hba.conf` with `ident` for `127.0.0.1` and `::1`, so the two roles fail with `Ident authentication failed`. Put `host all c15t_api,dashboard 127.0.0.1/32 scram-sha-256` (and the same for `::1/128`) above those lines and reload PostgreSQL.
+- FreeBSD's PostgreSQL package ships `trust` for `127.0.0.1` and `::1`: the password of a role is never checked there, and any local user can connect as `c15t_api` or `dashboard`. Add the same two `scram-sha-256` lines above them (tested on FreeBSD 14.5).
 - Passwords that contain URL-reserved characters must be percent-encoded. `openssl rand -hex` output never
   needs it.
 - `C15T_ADMIN_API_KEY` must have at least 16 characters (consent-api rejects a shorter key). dashboard-api
