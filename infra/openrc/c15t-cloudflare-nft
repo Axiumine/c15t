@@ -14,16 +14,18 @@
 #   rc-update add c15t-cloudflare-nft default     # once, after the first CF_NFT_APPLY=1 run
 #
 # It loads after the nftables service when that runs (Alpine's stock /etc/nftables.nft starts with `flush ruleset`,
-# and ends with an include of /etc/nftables.d/*.nft, so restarting nftables loads the file again). It does NOT
-# need nftables: starting that service would load Alpine's stock ruleset, which drops all new input (SSH included)
-# except what the ruleset allows. Add your own accept rules before you enable the nftables service.
+# and ends with an include of /etc/nftables.d/*.nft, so restarting nftables loads the file again; a rules file of
+# your own must keep that include, or a restart or reload of nftables drops the table until the weekly refresh).
+# It does NOT need nftables, and it does not even `use` it: on Alpine 3.25 `use` starts nftables when only this
+# service is enabled, and that loads the stock ruleset, which drops all new input (SSH included) except what the
+# ruleset allows. Add your own accept rules before you enable the nftables service.
 
 description="Load the Cloudflare origin allowlist (nftables table inet c15t_cloudflare)"
 
 nft_file=/etc/nftables.d/c15t-cloudflare.nft
 
 depend() {
-	use nftables
+	after nftables
 	before net
 }
 

@@ -533,8 +533,17 @@ resolve_release_id() {
   printf '%s' "$id"
 }
 
+# is_git_tree: true for a git checkout. git refuses a checkout that another user owns ("dubious ownership", for example
+# doas or a plain root shell on your clone; sudo is fine, git honours SUDO_UID). That is no reason to deploy the whole
+# working tree under a timestamp, with uncommitted and untracked files, so stop and say so.
 is_git_tree() {
-  command -v "$GIT_BIN" >/dev/null 2>&1 && "$GIT_BIN" -C "$C15T_SRC_DIR" rev-parse --git-dir >/dev/null 2>&1
+  local err
+  command -v "$GIT_BIN" >/dev/null 2>&1 || return 1
+  err=$(LC_ALL=C "$GIT_BIN" -C "$C15T_SRC_DIR" rev-parse --git-dir 2>&1 >/dev/null) && return 0
+  if [[ $err == *"dubious ownership"* ]]; then
+    die "${err%%$'\n'*}. Run deploy.sh as the owner of the checkout (it calls ${SUDO[0]:-sudo} itself), or tell git to trust it: git config --global --add safe.directory $C15T_SRC_DIR"
+  fi
+  return 1
 }
 
 # missing_tool_hint: appended to "missing tool: x" when deploy.sh itself runs under sudo. sudo replaces PATH with its

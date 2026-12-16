@@ -41,10 +41,10 @@ the nginx files are in `/etc/nginx/http.d` instead of `conf.d`, and `/etc/c15t-p
 
 | Distribution | Init system | Status |
 |---|---|---|
-| Debian, Ubuntu | systemd | The reference layout: the examples in these documents use its `/etc/nginx` (`sites-available`, `snippets`) |
-| Fedora | systemd | Tested in a container and in a virtual machine: Fedora 45 (systemd 262, nginx 1.30, Node 26.15, PostgreSQL 18), the whole life cycle, SELinux enforcing, firewalld, a reboot |
-| RHEL, Rocky Linux, AlmaLinux | systemd | Tested in containers and in virtual machines with SELinux enforcing: Rocky Linux 9.9 (systemd 252, nginx 1.26 from the module, Node 26, PostgreSQL 18) and AlmaLinux 10.3 (systemd 257, nginx 1.26, Node 26, PostgreSQL 16 and 18), the whole life cycle, firewalld with the Cloudflare allowlist, a reboot. Not tested: Red Hat Enterprise Linux itself (these two are its binary-compatible rebuilds), `doas` (not in the repositories) |
-| Alpine Linux | OpenRC | Tested in a container and in a virtual machine: Alpine 3.25 (OpenRC 0.64, nginx 1.30, Node 26.15, PostgreSQL 17), the whole life cycle, a clean reboot and a hard power-off, the supervisor giving up, `doas`, IPv6 loopback. Not tested: enabling the `nftables` service with Alpine's stock ruleset. A weaker sandbox than systemd, see "Alpine Linux" |
+| Debian, Ubuntu | systemd | The reference layout: the examples in these documents use its `/etc/nginx` (`sites-available`, `snippets`). Tested in containers with systemd: Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, the whole life cycle, the nftables and ufw allowlists. Not tested: a reboot of a virtual machine. See "Debian and Ubuntu" |
+| Fedora | systemd | Tested in a container and in virtual machines: Fedora 44 (systemd 259, nginx 1.30, Node 26.15 from the tarball, PostgreSQL 18) and Fedora 45 (systemd 262, nginx 1.30, Node 26.15, PostgreSQL 18), the whole life cycle, SELinux enforcing, firewalld, a reboot |
+| RHEL, Rocky Linux, AlmaLinux, Oracle Linux | systemd | Tested in containers and in virtual machines with SELinux enforcing: Rocky Linux 9.9 (systemd 252, nginx 1.26 from the module, Node 26, PostgreSQL 18) AlmaLinux 10.3 (systemd 257, nginx 1.26, Node 26, PostgreSQL 16 and 18) and Oracle Linux 9.8 (systemd 252, nginx 1.26 and Node 26 from the modules, PostgreSQL 18, rebooted on the UEK and on the RHCK kernel), the whole life cycle, firewalld with the Cloudflare allowlist, a reboot. Not tested: Red Hat Enterprise Linux itself (these two are its binary-compatible rebuilds), `doas` (not in the repositories) |
+| Alpine Linux | OpenRC | Tested in a container and in a virtual machine: Alpine 3.25 (OpenRC 0.64, nginx 1.30, Node 26.15, PostgreSQL 17), the whole life cycle, a clean reboot and a hard power-off, the supervisor giving up, `doas`, IPv6 loopback. Also tested: Alpine 3.23.8 (install, deploy, reboot, uninstall), a deploy from a git checkout, and the `nftables` service with Alpine's stock ruleset. A weaker sandbox than systemd, see "Alpine Linux" |
 | FreeBSD | rc.d | Tested in a virtual machine: FreeBSD 15.2 (nginx 1.30, Node 26.15, PostgreSQL 17), the whole life cycle, a reboot, a failed deploy that reverts, the Cloudflare allowlist in pf (a refresh replaced the table with no failed request). A weaker sandbox than systemd, see "FreeBSD" |
 | Other Linux with systemd and nginx | systemd | Should work if the requirements below are met. Not tested |
 | Other init systems (runit, s6, SysV) | none | Not supported |
@@ -54,24 +54,41 @@ health checks, a login through the nginx dashboard vhost and the Cloudflare refr
 
 ## Requirements
 
-- A Linux server with systemd (OpenRC on Alpine, or a FreeBSD server: see "Supported distributions"), nginx 1.25.1 or newer (RHEL 9 installs 1.20: `sudo dnf module enable nginx:1.26` first. Ubuntu 24.04 installs 1.24: use the nginx.org packages, or in your copy of the dashboard vhost add `http2` to both `listen` lines (`listen 443 ssl http2;`) and delete the line `http2 on;` (a vhost with both is rejected). Debian 13 has 1.26. `deploy.sh` warns when nginx is older. The examples use the Debian and Ubuntu `/etc/nginx` layout; see "Then, once" below for others), `bash` 4.4 or newer, `flock`, `tar`, `curl`, `sudo` (or root). nginx must be running when you deploy (`systemctl enable --now nginx`; Fedora and Alpine install it stopped), because the switch reloads it.
+- A Linux server with systemd (OpenRC on Alpine, or a FreeBSD server: see "Supported distributions"), nginx 1.25.1 or newer (RHEL 9 installs 1.20: `sudo dnf module enable nginx:1.26` first. Ubuntu 24.04 installs 1.24: use the nginx.org packages, or in your copy of the dashboard vhost add `http2` to both `listen` lines (`listen 443 ssl http2;`) and delete the line `http2 on;` (a vhost with both is rejected). Debian 12 has 1.22 and Ubuntu 22.04 has 1.18: the same workaround. Debian 13 has 1.26. `deploy.sh` warns when nginx is older, and repeats the warning at every deploy and rollback until nginx is upgraded, also after you applied the workaround. The examples use the Debian and Ubuntu `/etc/nginx` layout; see "Then, once" below for others), `bash` 4.4 or newer, `flock`, `tar`, `curl`, `sudo` (or root). nginx must be running when you deploy (`systemctl enable --now nginx`; Fedora and Alpine install it stopped), because the switch reloads it.
   `install` also needs `install`, `cp` and `cmp` (coreutils and diffutils) and `useradd`, and stops with `missing tool: <name>` when one is absent.
   A minimal Fedora or RHEL image has no `cmp` (`dnf install diffutils`). On Alpine see "Alpine Linux" below.
 - Node.js 26 at `/usr/bin/node`, and Yarn 4 through Corepack: `npm install -g corepack && corepack enable`.
   The build downloads the dependencies from the npm registry, pinned by `yarn.lock`.
+- Memory for the first `yarn install`: about 3 GB, or 2 GB with swap. A cold install peaks at 2.2 GB (the later builds need 0.7 GB, a warm install 0.2 GB); on a 2 GB host without swap it is killed in the Fetch step (`Killed`, exit 137). A `TMPDIR` on tmpfs makes it worse, because Yarn's temporary files then count as memory.
 - A PostgreSQL database prepared as described in [database-setup.md](./database-setup.md), reachable from the server.
 - To verify a release: `cosign` 3.x, `sha256sum` (GNU coreutils), optionally `slsa-verifier` 2.7.0 or later
   (older versions cannot read the provenance and fail with `unexpected tlog entry type: expected intoto:0.0.2, got dsse:0.0.1`).
 
 ## Distribution notes
 
+### Debian and Ubuntu
+
+| Release | nginx | PostgreSQL in the distribution |
+|---|---|---|
+| Debian 12 | 1.22 | 15 |
+| Debian 13 | 1.26 | 17 |
+| Ubuntu 22.04 | 1.18 | 14 |
+| Ubuntu 24.04 | 1.24 | 16 |
+| Ubuntu 26.04 | 1.28 | 18 |
+
+- nginx older than 1.25.1 (Debian 12, Ubuntu 22.04 and 24.04): see "Requirements". The nginx.org packages also work: nginx 1.30 passed the whole life cycle on Debian 12 and Ubuntu 22.04 with the unmodified vhost.
+- Ubuntu 22.04 has nginx 1.18, which does not know `ssl_reject_handshake` (added in 1.19.4): the catch-all server that [nginx.md](./nginx.md) recommends fails `nginx -t` with `unknown directive "ssl_reject_handshake"`. Use the nginx.org packages, or give that server a certificate and `return 444;` instead.
+- PostgreSQL 16 or newer ([database-setup.md](./database-setup.md)): Debian 12 and Ubuntu 22.04 need the PGDG repository (apt.postgresql.org). Tested with PostgreSQL 17 from PGDG on both, and with the stock 18 on Ubuntu 26.04.
+- Node 26 comes from the nodejs.org tarball on all of these. A minimal image lacks `libatomic1`: `node` then stops with `error while loading shared libraries: libatomic.so.1`. Run `sudo apt install libatomic1`.
+- Ubuntu 26.04 ships rust-coreutils and sudo-rs; install, deploy, rollback, the failed-deploy revert and uninstall work with both.
+
 ### Fedora and RHEL
 
 - nginx is installed stopped. Run `sudo systemctl enable --now nginx` before the first deploy: the switch reloads nginx, and `deploy.sh` stops before the build when it is not running.
 - Node 26 at `/usr/bin/node`:
-  - Fedora has Node 22 only. Rocky Linux 9 has a `nodejs:26` module (`sudo dnf module enable nodejs:26`); AlmaLinux 10 has Node 22 and 24 only.
+  - Fedora has no Node 26 (Fedora 44: `nodejs20`, `nodejs22`, `nodejs24`; Fedora 45: 22). Rocky Linux 9 and Oracle Linux 9 have a `nodejs:26` module (`sudo dnf module enable nodejs:26`); AlmaLinux 10 has Node 22 and 24 only.
   - Where it is missing, take the tarball from nodejs.org, install `libatomic` (`dnf install libatomic`, else `error while loading shared libraries: libatomic.so.1`), and link `node` and `npm` into `/usr/bin` first (`sudo npm install -g corepack` fails with `env: 'node': No such file` until `node` is on `sudo`'s `PATH`), run `sudo npm install -g corepack`, then link `corepack` and `yarn` too: `sudo` resets `PATH` to `secure_path`, which does not include `/opt` or `/usr/local/bin`.
-  - `npm install -g corepack` on RHEL puts `corepack` and `yarn` in `/usr/local/bin`, which is not in `secure_path` either. Run `infra/deploy.sh` as your own user (it calls `sudo` itself), not as `sudo infra/deploy.sh`, or it stops with `missing tool: yarn`.
+  - `npm install -g corepack` on RHEL puts `corepack` and `yarn` in `/usr/local/bin`, which is not in `secure_path` either. Run `infra/deploy.sh` as your own user (it calls `sudo` itself), not as `sudo infra/deploy.sh`, or it stops with `missing tool: yarn`. For the same reason, with Node from the module, `sudo npm install -g corepack` works but the next `sudo corepack enable` fails with `sudo: corepack: command not found`: run `sudo ln -s /usr/local/bin/corepack /usr/bin/corepack` first, and `corepack enable` then writes `/usr/bin/yarn`.
 - nginx 1.25.1 or newer: RHEL 9 installs nginx 1.20, where `http2 on;` is an unknown directive. `sudo dnf module enable nginx:1.26` before `dnf install nginx` (nginx 1.22 and 1.24 are too old; AlmaLinux 10 and Fedora are fine).
 - PostgreSQL from the distribution: RHEL 9 has the modules 15, 16 and 18 (no 17): `sudo dnf module enable postgresql:18`, then `sudo dnf install postgresql-server`. RHEL 10 has no modules: `sudo dnf install postgresql-server` gives 16, and `postgresql18-server` is 18. Then `sudo postgresql-setup --initdb` and `sudo systemctl enable --now postgresql`. It needs `scram-sha-256` lines in `pg_hba.conf` for the two roles ([database-setup.md](./database-setup.md)).
 - If `/tmp` is mounted `noexec`, the build fails with `permission denied: tsc` (Yarn runs a shim from its temporary directory). `deploy.sh` now checks this before the build and stops with the fix; set `TMPDIR` to a directory on a file system that allows execution.
@@ -90,17 +107,19 @@ health checks, a login through the nginx dashboard vhost and the Cloudflare refr
 `deploy.sh` finds OpenRC by itself (no `systemctl`, but `rc-service`); `C15T_INIT=openrc` forces it.
 
 ```bash
-apk add openrc busybox-openrc bash curl nginx nodejs npm sudo     # sudo or doas; add postgresql17 for a local database, nftables for the allowlist
+apk add openrc busybox-openrc bash curl nginx nodejs npm sudo     # sudo or doas; add postgresql17 for a local database, nftables for the allowlist, git for a checkout
 npm install -g corepack && corepack enable
 rc-update add nginx default && rc-service nginx start             # the switch reloads nginx
 ```
 
 Busybox is enough for the rest (`flock`, `install`, `cmp`, `mv -T`, `tar`); GNU coreutils are not needed. `busybox-openrc` provides the `crond` and `syslog` services (it is part of `alpine-base`; a Docker image lacks it). With `doas`, set `C15T_SUDO=doas`.
 
+- **Node 26.** Alpine 3.25 has it. Alpine 3.23 ships Node 24, and `deploy.sh` stops with `/usr/bin/node is Node 24 but this repo pins Node 26`: install Node 26 yourself (tested with the unofficial musl tarball) and link it at `/usr/bin/node`. The init scripts start `/usr/bin/node`, whatever `C15T_NODE_BIN` says.
+- **Git checkout** (any distribution). Run `infra/deploy.sh` as the user who owns the clone; it calls `doas` or `sudo` itself. As root through `doas`, git refuses a clone that another user owns (`detected dubious ownership`): `deploy.sh` stops with that message and the two ways out (run it as the owner, or `git config --global --add safe.directory <dir>`). Through `sudo` it works, because git honours `SUDO_UID`. Tested: a full clone, `--depth 1`, a detached HEAD, `C15T_REF=<tag>`, a dirty tree (warns that only the committed files are deployed), `git pull` and a new deploy, `rollback`.
 - **Layout.** Alpine's `nginx.conf` includes `/etc/nginx/http.d` inside `http { }` and `/etc/nginx/conf.d` at the top level, where an `upstream` is refused. So `deploy.sh` and the Cloudflare refresh use `http.d` when there is no `conf.d` (`C15T_NGINX_CONF_D` overrides). There is no `sites-available`: copy `infra/nginx/dashboard.conf` to `/etc/nginx/http.d/c15t-dashboard.conf` and remove that copy yourself before `uninstall`.
 - **Services.** `/etc/init.d/c15t-consent-api` and `c15t-dashboard-api` run as user `c15t` under `supervise-daemon` (restart on exit, at most 10 times in 2 minutes). Use `rc-service c15t-consent-api status|restart`. After that many crashes `supervise-daemon` gives up (`respawned ... too many times, exiting` in the log): `rc-status` shows the service `[ failed ]`, `rc-service ... status` says `stopped` and exits 3. `rc-service ... restart` starts it again, and so does the next deploy or rollback. At boot the services may start about 2 seconds before a local PostgreSQL: they log one `site listener could not connect` warning and carry on; add `rc_need="postgresql"` in `/etc/conf.d/c15t-consent-api` and `c15t-dashboard-api` to order them. A service left `failed` keeps its flag in `/run/openrc/failed/` after `uninstall` until the next reboot; it is harmless. Output goes to syslog: `grep c15t-consent-api /var/log/messages`.
 - **Weekly refresh.** `/etc/periodic/weekly/c15t-cloudflare-ips`, run by crond (Saturday 03:00 in the stock crontab). `install` enables and starts crond. The first deploy runs the script once. Its output is not mailed anywhere: run it by hand to see it.
-- **Allowlist after a reboot.** `rc-update add c15t-cloudflare-nft default` loads the table at boot (after the `nftables` service, when that runs). Alpine's stock `/etc/nftables.nft` already includes `/etc/nftables.d/*.nft`, so enabling the `nftables` service is the alternative. **Do not enable `nftables` before you have added accept rules for SSH, 80 and 443 to that file**: its stock ruleset drops new inbound connections, and you lock yourself out.
+- **Allowlist after a reboot.** `rc-update add c15t-cloudflare-nft default` loads the table at boot. It runs after the `nftables` service when that is enabled, and never starts it. Alpine's stock `/etc/nftables.nft` ends with `include "/etc/nftables.d/*.nft"`, so `rc-service nftables restart` and `reload` load the table again, and enabling the `nftables` service is the alternative. A rules file of your own must keep that include: without it a restart, a reload or a stop of `nftables` drops the table, OpenRC still shows `c15t-cloudflare-nft` as started, and ports 80 and 443 stay open to everyone until the next weekly refresh. The table only lets Cloudflare through; it does not open the ports, so a ruleset that drops input by default needs its own accept rules for 80 and 443. **Do not enable `nftables` before you have added accept rules for SSH, 80 and 443 to that file**: its stock ruleset drops new inbound connections, and you lock yourself out.
 - **A weaker sandbox.** OpenRC cannot do what the systemd units do: no `ProtectSystem`, `PrivateTmp`, system call filter or hidden `/etc/c15t-platform`. What stays: a non-root user without capabilities and with `no_new_privs`, `umask` 0077, and env files that only root can read (`/etc/c15t-platform` and the files in it belong to root, and the init scripts read them as root; the service cannot). On Alpine a compromised service is held back only by the file permissions of its user ([security-model.md](./security-model.md)).
 - **Uninstall** also leaves crond enabled (it is host-wide). It prints `deluser c15t` and `delgroup c15t` instead of `userdel`.
 

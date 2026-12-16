@@ -71,6 +71,14 @@ their own "Security" heading and name the advisory.
 
 ### Fixed
 
+- Alpine: `c15t-cloudflare-nft` used `use nftables`, which starts the `nftables` service when only this one is enabled
+  (Alpine 3.25). That loads the stock ruleset, and new SSH connections time out. It is now `after nftables`.
+- `deploy.sh` ran `git` for the release id and the export with its error hidden, so a checkout that another user owns
+  (`doas infra/deploy.sh`, "dubious ownership") was deployed as a plain copy of the working tree under a timestamp,
+  with uncommitted and untracked files. It now stops with git's message and the two ways out.
+- Documentation from the Debian 12, Ubuntu 22.04 and 26.04, Fedora 44, Oracle Linux 9 and Alpine 3.23 runs: memory for
+  the first `yarn install`, `libatomic1`, `ssl_reject_handshake` needing nginx 1.19.4, PostgreSQL 16 from PGDG on
+  Debian 12 and Ubuntu 22.04, the corepack link on RHEL, Node 24 on Alpine 3.23, the stock nftables ruleset on Alpine.
 - `c15t-cloudflare-nft.service` did not start at boot on SELinux (Fedora, the RHEL family): `NoNewPrivileges=yes` makes
   SELinux refuse the transition of `nft` to `iptables_t` (`status=203/EXEC`), so the allowlist was missing after a reboot
   and ports 80 and 443 were open to everyone. The unit now sets `NoNewPrivileges=no` (root, `CAP_NET_ADMIN` only).

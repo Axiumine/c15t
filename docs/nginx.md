@@ -133,7 +133,7 @@ location / {
 Notes for the dashboard vhost:
 
 - **Origin lock-down:** `ssl_verify_client on` rejects any TLS client without Cloudflare's origin-pull certificate (turn on Authenticated Origin Pulls in the Cloudflare dashboard). Cloudflare's shared CA proves "some Cloudflare zone". For a tighter binding, upload your own client certificate to Cloudflare and put its CA in `origin-pull-ca.pem`.
-- **HSTS** is set at the Cloudflare edge. Keep one `listen 443 ssl default_server; ssl_reject_handshake on;` server on the host, so that a request without a known name is dropped.
+- **HSTS** is set at the Cloudflare edge. Keep one `listen 443 ssl default_server; ssl_reject_handshake on;` server on the host, so that a request without a known name is dropped. `ssl_reject_handshake` needs nginx 1.19.4 or newer; on an older one (Ubuntu 22.04 has 1.18) give that server a certificate and `return 444;` instead.
 - **Errors and `X-Robots-Tag`:** every error that reaches the dashboard server carries the headers (404, 405, 413, a 503 from a stopped dashboard-api, a 400 for a bad header). A 400 or 414 raised while nginx is still parsing the request line is answered by the host's default server, before the `Host` header is known, so it cannot.
 
 ## Testing
