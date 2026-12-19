@@ -525,7 +525,7 @@ CI does not run the e2e suite. It runs `yarn test` against a PostgreSQL containe
 | What | In [`ci.yml`](../.github/workflows/ci.yml) |
 |---|---|
 | Runner | The self-hosted runners, job `test` (a pull request from a fork: `ubuntu-24.04`), see [`ci-runners.md`](./ci-runners.md) |
-| Server | Container `postgres:19`, pinned by digest, started by `scripts/ci-start-postgres.sh` on a random free port from 50001 to 65535, published on `127.0.0.1` only. The bootstrap script waits until it accepts connections |
+| Server | Container `postgres:19`, pinned by digest, started by `scripts/ci-start-postgres.sh` on a random free port from 50001 to 60999, published on `127.0.0.1` only. The bootstrap script waits until it accepts connections |
 | Admin | User `postgres`, password in `CI_PG_ADMIN_PASSWORD` (a throwaway literal in the workflow) |
 | Bootstrap | `bash scripts/ci-bootstrap-db.sh` with `PGHOST=127.0.0.1 PGPORT=<the random port> PGUSER=postgres PGPASSWORD=...`. `PGPORT` has no default |
 | What the script does | Runs `init.sql` with generated passwords (database `consent_ci`), `yarn c15t:migrate --yes`, `yarn db:migrate`, then checks roles, ownership and grants as in `database-setup.md` section 4 |
