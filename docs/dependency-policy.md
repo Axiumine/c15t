@@ -50,7 +50,7 @@ default owner).
   **Dependabot cannot update it**: it has no support for images in a workflow's `services:` or
   `container:`, or named in an env value. A maintainer bumps the digest by hand about once per quarter and on every PostgreSQL
   security release: take the `Docker-Content-Digest` header of the registry manifest for the tag
-  (`postgres:17`), put it after `@sha256:` in both files and run CI. The test-only nginx container in
+  (`postgres:19`), put it after `@sha256:` in both files and run CI. The test-only nginx container in
   `infra/test/compose.yaml` uses the floating tag `nginx:stable-alpine` and never ships to production, so
   there is nothing for Dependabot to bump.
 - The security scanners of `security-scan.yml` have no action. Trivy is a release archive of a pinned

@@ -29,7 +29,7 @@ follow the [Code of Conduct](./CODE_OF_CONDUCT.md). How the project is run is de
 
 ## Development setup
 
-Prerequisites: Node.js 26 (see `.nvmrc`), Corepack, and a PostgreSQL 16+ instance for the database-backed
+Prerequisites: Node.js 26 (see `.nvmrc`), Corepack, and a PostgreSQL 19 instance for the database-backed
 tests.
 
 ```bash
@@ -344,7 +344,7 @@ guaranteed time. Vulnerability reports follow the response targets in [`SECURITY
 
 **What makes a change acceptable.** All of these hold:
 
-- Every required check is green: Verify (typecheck, lint, build), Test (PostgreSQL 17, coverage), CodeQL
+- Every required check is green: Verify (typecheck, lint, build), Test (PostgreSQL 19, coverage), CodeQL
   (both analyses), DCO sign-off and Dependency review. The "Reproducible build" check passes too.
 - Every commit has a DCO sign-off, and the history is readable (a squash on merge is fine).
 - A maintainer reviewed the change (for the maintainer's own pull requests that is the self-review

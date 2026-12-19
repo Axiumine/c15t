@@ -78,7 +78,7 @@ health checks, a login through the nginx dashboard vhost and the Cloudflare refr
 
 - nginx older than 1.25.1 (Debian 12, Ubuntu 22.04 and 24.04): see "Requirements". The nginx.org packages also work: nginx 1.30 passed the whole life cycle on Debian 12 and Ubuntu 22.04 with the unmodified vhost.
 - Ubuntu 22.04 has nginx 1.18, which does not know `ssl_reject_handshake` (added in 1.19.4): the catch-all server that [nginx.md](./nginx.md) recommends fails `nginx -t` with `unknown directive "ssl_reject_handshake"`. Use the nginx.org packages, or give that server a certificate and `return 444;` instead.
-- PostgreSQL 16 or newer ([database-setup.md](./database-setup.md)): Debian 12 and Ubuntu 22.04 need the PGDG repository (apt.postgresql.org). Tested with PostgreSQL 17 from PGDG on both, and with the stock 18 on Ubuntu 26.04.
+- PostgreSQL 19, the only supported version ([database-setup.md](./database-setup.md)): Debian 12 and Ubuntu 22.04 need the PGDG repository (apt.postgresql.org). Tested with PostgreSQL 17 from PGDG on both, and with the stock 18 on Ubuntu 26.04.
 - Node 26 comes from the nodejs.org tarball on all of these. A minimal image lacks `libatomic1`: `node` then stops with `error while loading shared libraries: libatomic.so.1`. Run `sudo apt install libatomic1`.
 - Ubuntu 26.04 ships rust-coreutils and sudo-rs; install, deploy, rollback, the failed-deploy revert and uninstall work with both.
 

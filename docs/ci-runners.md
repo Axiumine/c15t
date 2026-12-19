@@ -97,8 +97,11 @@ are about 300 KiB each.
 CI never uses a fixed port, because jobs of several repositories share a host, and a fixed port (5432 for
 PostgreSQL) would meet another job or a PostgreSQL that runs on the host.
 
-- The test job's PostgreSQL container gets a random free port from 50001 to 65535, published on `127.0.0.1`
+- The test job's PostgreSQL container gets a random free port from 50001 to 60999, published on `127.0.0.1`
   only (`scripts/ci-start-postgres.sh`). `scripts/ci-bootstrap-db.sh` requires `PGPORT` and has no default.
 - The Playwright stack (`e2e/support/ports.ts`) and `infra/test/nginx-snippet.test.sh` pick from the same
-  range, and prove each port free first.
+  range, and prove each port free first. The range ends at 60999, the end of the kernel's ephemeral range
+  (`/proc/sys/net/ipv4/ip_local_port_range`): the firewall of the self-hosted runner (`qpanel-runner-guard`) lets
+  a job reach only the loopback ports of that range. A port above it is dropped, and the bootstrap step ends with
+  "PostgreSQL did not accept connections within 60 s" (the jobs that listened on 64557 and 64678 failed that way).
 - The consent-api integration test binds port 0, so the operating system picks the port.
