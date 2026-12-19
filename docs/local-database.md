@@ -26,8 +26,7 @@ Status marks used below:
   the output quoted here is what it printed.
 - **Not run here**: written from the packaging documentation. Check it on your machine.
 
-The throwaway server in this guide listens on `127.0.0.1` only, on port 54331. CI uses PostgreSQL 17, and any
-version from 16 up should work.
+The throwaway server in this guide listens on `127.0.0.1` only, on port 54331. CI uses PostgreSQL 19, the only supported version.
 
 ## 1. What needs a database
 
@@ -89,7 +88,7 @@ database that only `init.sql` had prepared):
 This needs `sudo`. The packages start a cluster called `main` on port 5432 right away.
 
 ```bash
-sudo apt install postgresql postgresql-client   # server and psql; use the default version, 16 or newer
+sudo apt install postgresql postgresql-client   # server and psql; use PostgreSQL 19; if the default version is older, add the PGDG repository
 pg_lsclusters                                    # version, cluster name, port, status, data directory
 sudo systemctl status postgresql@16-main         # the unit is postgresql@<version>-<cluster>
 ```
@@ -526,7 +525,7 @@ CI does not run the e2e suite. It runs `yarn test` against a PostgreSQL containe
 | What | In [`ci.yml`](../.github/workflows/ci.yml) |
 |---|---|
 | Runner | The self-hosted runners, job `test` (a pull request from a fork: `ubuntu-24.04`), see [`ci-runners.md`](./ci-runners.md) |
-| Server | Container `postgres:17`, pinned by digest, started by `scripts/ci-start-postgres.sh` on a random free port from 50001 to 65535, published on `127.0.0.1` only. The bootstrap script waits until it accepts connections |
+| Server | Container `postgres:19`, pinned by digest, started by `scripts/ci-start-postgres.sh` on a random free port from 50001 to 65535, published on `127.0.0.1` only. The bootstrap script waits until it accepts connections |
 | Admin | User `postgres`, password in `CI_PG_ADMIN_PASSWORD` (a throwaway literal in the workflow) |
 | Bootstrap | `bash scripts/ci-bootstrap-db.sh` with `PGHOST=127.0.0.1 PGPORT=<the random port> PGUSER=postgres PGPASSWORD=...`. `PGPORT` has no default |
 | What the script does | Runs `init.sql` with generated passwords (database `consent_ci`), `yarn c15t:migrate --yes`, `yarn db:migrate`, then checks roles, ownership and grants as in `database-setup.md` section 4 |

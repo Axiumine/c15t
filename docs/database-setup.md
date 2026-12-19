@@ -25,9 +25,9 @@ One database with two schemas and two login roles. Postgres itself enforces the 
 
 ## Prerequisites
 
-- PostgreSQL 16 or newer, and `psql` on the machine you run the setup from.
+- PostgreSQL 19 (the only supported version), and `psql` on the machine you run the setup from.
 - A superuser role (for example `postgres`). It is needed once, for the bootstrap, and never by the apps.
-  On PostgreSQL 16 and newer a role with only `CREATEROLE` and `CREATEDB` is not enough: `init.sql` runs
+  On PostgreSQL 19 a role with only `CREATEROLE` and `CREATEDB` is not enough: `init.sql` runs
   `ALTER ROLE ... NOSUPERUSER` and stops with `permission denied to alter role`.
 - Node.js 26 and Yarn 4 for the migrations (see the toolchain notes in [`CLAUDE.md`](../CLAUDE.md)).
 - `openssl`, or any other way to generate random passwords.
