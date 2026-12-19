@@ -10,8 +10,10 @@ is gated by a maintainer's approval.
 
 | Workflow | Runner |
 |---|---|
-| `ci.yml` (all four jobs), `codeql.yml`, `dco.yml`, `dependency-review.yml`, `security-scan.yml` (Semgrep, Trivy), `qodana.yml` | The organisation's self-hosted runners (`[self-hosted, Linux, X64]`). A pull request from a fork, or one whose head repository cannot be read, runs on `ubuntu-24.04` instead. |
-| `mutation.yml` (StrykerJS) | The same self-hosted runners, always: plain `[self-hosted, Linux, X64]`, no fork fallback. It starts only on `schedule` (Mondays) and `workflow_dispatch`, never on `pull_request` or `pull_request_target`, so a fork cannot make it run: a fork cannot start a manual run in this repository, and a schedule runs the default branch only. It is not a pull request check. |
+| `ci.yml` jobs `verify`, `static-analysis` and `reproducible`, `dco.yml`, `dependency-review.yml`, `security-scan.yml` (Semgrep, Trivy) | The organisation's `app1` runner (`["app1"]`), which has no Docker. A pull request from a fork, or one whose head repository cannot be read, runs on `ubuntu-24.04` instead. |
+| `codeql.yml` | The `app1` runner (`["app1","codeql"]`), same fork fallback. |
+| `ci.yml` job `test` (PostgreSQL container), `qodana.yml` | The organisation's other self-hosted runners (`[self-hosted, Linux, X64]`), the ones with Docker. A pull request from a fork, or one whose head repository cannot be read, runs on `ubuntu-24.04` instead. |
+| `mutation.yml` (StrykerJS) | The same Docker-capable self-hosted runners, always: plain `[self-hosted, Linux, X64]`, no fork fallback. It starts only on `schedule` (Mondays) and `workflow_dispatch`, never on `pull_request` or `pull_request_target`, so a fork cannot make it run: a fork cannot start a manual run in this repository, and a schedule runs the default branch only. It is not a pull request check. |
 | `visual.yml` (screenshot baselines) | GitHub-hosted `ubuntu-24.04`, always: no fork fallback and no self-hosted label. It starts only on `workflow_dispatch`, never on `pull_request`, and it is not a pull request check. It starts its own PostgreSQL with `scripts/ci-start-postgres.sh` (random port) and needs Docker, `psql` and `ss` from the runner image. |
 | `release.yml`, `scorecard.yml` | GitHub-hosted, always. |
 
@@ -63,6 +65,8 @@ risk on one condition:
 | `python3` and `python3-venv` | Semgrep (`python3 -m venv`) |
 | `psql` (`postgresql-client`) | `scripts/ci-bootstrap-db.sh` |
 | `ss` (`iproute2`) | `scripts/ci-start-postgres.sh` and `infra/test/nginx-snippet.test.sh` pick a port nobody listens on |
+
+The `app1` runner has no Docker, so it only runs jobs that need `git`, `curl`, `tar`, `sha256sum` and `python3` with `venv`.
 
 Node.js is not installed on the hosts and is not needed: every job that runs `node` gets the version in `.nvmrc`
 from `actions/setup-node`, the CodeQL JavaScript analysis included (its extractor starts `node`). On Debian and Ubuntu the two
