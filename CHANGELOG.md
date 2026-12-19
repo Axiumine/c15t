@@ -51,6 +51,13 @@ their own "Security" heading and name the advisory.
 
 ### Changed
 
+- Semgrep is pinned to 1.190.0 (was 1.182.1), the same version as the other Axiumine repositories. The lockfile
+  `.github/ci-tools/semgrep/requirements.txt` is regenerated with `uv pip compile` (`opentelemetry-*` 1.37.0 to
+  1.45.3, which Semgrep 1.190.0 declares). Semgrep declares `mcp==1.29.0` and `wcmatch~=8.3`, which have
+  GHSA-qx49-fqc8-xw99 (HIGH) and GHSA-53pm-wgxf-c6qf, so the new `.github/ci-tools/semgrep/overrides.txt` keeps
+  `mcp` 1.30.0 and `wcmatch` 11.2 as before. The rule sets find the same 0 findings with both versions, and a
+  12-finding canary file gives the same rule ids. `osv-scanner scan source -r .` reports nothing, so
+  `.github/ci-tools/semgrep/osv-scanner.toml` is deleted. See `docs/security-scanning.md`.
 - `deploy.sh` stops before the build when nginx is not running (the switch reloads it). Before, the first deploy on
   a host whose nginx was installed but not started built, migrated, switched and then rolled back.
 - `infra/deploy.sh uninstall` on a host where `install` ran but no deploy did says the app directory is empty instead

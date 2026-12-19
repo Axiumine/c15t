@@ -60,7 +60,7 @@ secret from an error message). `semgrep --disable-nosem` lists them.
   added later is checked.
 - **Gate:** `--severity HIGH,CRITICAL --exit-code 1`. Lower severities are shown by
   `yarn trivy --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL` but do not fail. They follow the response times in
-  `dependency-policy.md`. Six MEDIUM advisories are open in the Semgrep lockfile; see
+  `dependency-policy.md`. The Semgrep lockfile carries two packages above Semgrep's declared pins; see
   ["Semgrep lockfile advisories"](#semgrep-lockfile-advisories).
 - **What it scans:** a copy of the tracked and untracked-but-not-ignored files in a temporary directory
   (removed afterwards), not the working directory. A developer's `.env`, `.yarnrc` and `node_modules` are
@@ -240,29 +240,25 @@ make the scan pass.
 
 ## Semgrep lockfile advisories
 
-Semgrep (1.182.1, and the latest 1.185.0) pins `mcp==1.29.0` and `opentelemetry-*~=1.37.0`. Six MEDIUM
-advisories affect those versions: GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-rwrf-2pqf-9j8j and
-GHSA-w4fh-qvv9-3v23 (mcp), and GHSA-xcq7-p3pf-p88h and GHSA-mf5v-w3w3-f6cg (opentelemetry-api). We cannot move
-them: bumping `opentelemetry-api` alone breaks the Semgrep import (`cannot import name '_ExtendedAttributes'`;
-the 1.37.0 exporter and SDK packages import private names that 1.45 removed, and Semgrep's own metadata pins
-`~=1.37.0`, in 1.185.0 too), and a hand-edited `mcp` would be undone by the next `uv pip compile`. Moving the
-whole `opentelemetry` release train needs `uv pip compile --override`, which breaks Semgrep's declared pins
-(`pip check` reports conflicts) and jumps `protobuf` and `wrapt` a major version: not done. The code involved
-(an MCP server and client, the OTLP `tracestate` parser, and `traceparent` parsing, which Semgrep does only from
-its own `SEMGREP_TRACE_PARENT_*` variables and only with `--trace`) is not run by `semgrep scan` as
-`scripts/semgrep.sh` calls it, in CI only, and ships in no release asset.
+Semgrep 1.190.0 declares `mcp==1.29.0` and `wcmatch~=8.3`. Those two versions have known advisories:
+GHSA-qx49-fqc8-xw99 (HIGH, fixed in `mcp` 1.30.0, so Trivy would fail on it) and GHSA-53pm-wgxf-c6qf (MEDIUM,
+fixed in `wcmatch` 11.2). `semgrep scan` runs no MCP server or client, and `wcmatch` only matches path patterns (`--exclude`, `.semgrepignore`).
+The lockfile therefore holds `mcp` 1.30.0 and `wcmatch` 11.2, forced with
+[`.github/ci-tools/semgrep/overrides.txt`](../.github/ci-tools/semgrep/overrides.txt), which `uv pip compile`
+reads (`--override`). `pip check` reports exactly those two conflicts on purpose; `pip install --no-deps`, which
+the workflow uses, ignores them. The `opentelemetry-*` packages are at 1.45.3, as Semgrep 1.190.0 declares.
 
-- **Dependabot:** the alerts are dismissed as "vulnerable code not used". Dependabot *security* updates still
-  open pull requests for this lockfile even though `dependabot.yml` has no entry for it (#23, #24 and #48 were
-  three). Close them with a pointer to this section: #48 bumped `opentelemetry-api` alone and failed the
-  `semgrep` job with that `ImportError`.
-- **Scorecard:** the Vulnerabilities check runs OSV-Scanner and does not see Dependabot dismissals.
-  [`.github/ci-tools/semgrep/osv-scanner.toml`](../.github/ci-tools/semgrep/osv-scanner.toml) ignores the
-  six IDs, each with a reason and an `ignoreUntil` date. `osv-scanner scan source -r .` lists them as
-  "filtered out".
-- **When a Semgrep release accepts the fixed versions:** regenerate the lockfile ("Update the pins"), run
-  `osv-scanner scan source -r .`, and delete the entries that no longer match. When an `ignoreUntil` date
-  passes first, check again and either do that or extend the date.
+- **Dependabot:** `dependabot.yml` has no entry for this lockfile, but Dependabot *security* updates can still open
+  pull requests for it. A bump of one package only (#48 bumped `opentelemetry-api` alone and failed the `semgrep`
+  job with `cannot import name '_ExtendedAttributes'`) is undone by the next `uv pip compile`; close it with a
+  pointer to this section, or regenerate the lockfile.
+- **Scorecard:** the Vulnerabilities check runs OSV-Scanner on the lockfile. `osv-scanner scan source -r .` reports
+  nothing, so there is no ignore file. If a Semgrep release makes an advisory unavoidable again, add
+  `.github/ci-tools/semgrep/osv-scanner.toml` with one `[[IgnoredVulns]]` entry per advisory, each with a reason
+  and an `ignoreUntil` date, and say why here.
+- **When Semgrep's declared pins catch up** (a release that accepts `mcp` 1.30.0 or later and `wcmatch` 11.2 or
+  later): regenerate the lockfile without the override, check that `pip check` is clean, and delete
+  `overrides.txt`.
 
 ## The Trivy supply-chain incident, and how we install it
 
@@ -327,12 +323,14 @@ new Trivy or Semgrep release fixes something that matters. (Qodana has its own p
 
 ```bash
 printf 'semgrep==<new version>\n' | uv pip compile - --generate-hashes --universal --python-version 3.12 \
-  --only-binary :all: --exclude-newer <a date at least 7 days ago> -o requirements.txt
+  --only-binary :all: --exclude-newer <a date at least 7 days ago> --override overrides.txt -o requirements.txt
 ```
 
-Then update the version in the "Install Semgrep" comment of `security-scan.yml`, run `yarn semgrep` and
-`yarn trivy` (which also reads the new lockfile), drop the entries of `semgrep/osv-scanner.toml` that
-`osv-scanner scan source -r .` no longer needs, and commit the files.
+`overrides.txt` keeps `mcp` and `wcmatch` above Semgrep's declared pins ("Semgrep lockfile advisories"). When the
+release itself is younger than seven days, add `--exclude-newer-package semgrep=<today>` and say so in the pull
+request (1.190.0 was two days old). Then update the version in the "Install Semgrep" comment of
+`security-scan.yml`, run `yarn semgrep` and `yarn trivy` (which also reads the new lockfile), run
+`osv-scanner scan source -r .`, and commit the files.
 
 **Trivy.** Pick the release, then verify it before you write anything down:
 

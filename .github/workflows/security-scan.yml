@@ -35,7 +35,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # semgrep 1.182.1 and every package it needs, from a lockfile with a SHA-256 for each file
+      # semgrep 1.190.0 and every package it needs, from a lockfile with a SHA-256 for each file
       # (.github/ci-tools/semgrep/requirements.txt). pip refuses any download that does not match, any
       # package that is not in the file, and anything that would have to be built from source.
       - name: Install Semgrep
