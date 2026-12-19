@@ -23,6 +23,27 @@ The required status checks of the `main` ruleset are listed in `docs/scorecard.m
 maintainer adds them to the ruleset. *Qodana* is not one either and should not become one: without the secret it
 is skipped and green, which proves nothing (`docs/security-scanning.md`, "Qodana").
 
+### Documentation-only pull requests
+
+A pull request whose every changed file is Markdown (anywhere) or an image under `docs/` skips the jobs that
+a documentation change cannot affect: *Verify*, *Static analysis*, *Reproducible build*, *Test*, both *Analyze*
+(CodeQL) jobs, *semgrep*, *Dependency review* and *Qodana*. It still gets *DCO sign-off*, *trivy* (it scans
+documents for secrets too) and *Docs (SPDX headers)*, the only check that can fail on a new Markdown file
+(`spdx:check`: a header or a `REUSE.toml` entry).
+
+- `.github/workflows/changes.yml` decides, with `scripts/ci-changes.mjs` (unit-tested, in `test:scripts-coverage`).
+  It lists the pull request's files from the merge commit (`git diff HEAD^1 HEAD`). It answers `true` only for a
+  pull request with at least one file, all of them documentation. A push, a schedule, a workflow run by hand,
+  an empty list or a git error answer `false`, and the whole CI runs.
+- A job skipped through `needs` + `if` is reported as skipped, and GitHub counts a skipped job as passed for a
+  required status check, so no required check stays pending. Never use `paths` or `paths-ignore` on a
+  workflow for this: the workflow would not start, and its required checks would wait forever.
+- The two CodeQL analyses are two jobs, not a matrix, because a matrix job that `if` skips is reported under
+  the unexpanded name `Analyze (${{ matrix.language }})`.
+- Every skipped job has the same condition: `!cancelled() && (needs.changes.result != 'success' ||
+  needs.changes.outputs.docs_only != 'true')`. If the `changes` job itself fails, the jobs run.
+- To make a new file type count as documentation, change `isDocFile` and its test, nothing else.
+
 ## The gates
 
 | Gate | Tool | Script | What it enforces |
