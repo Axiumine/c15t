@@ -100,7 +100,7 @@ actors, and enables:
   approvals on new commits.
 - Require status checks to pass, with *Require branches to be up to date before merging*. Add these
   checks (use the exact names shown in a recent pull request run): `Verify (typecheck, lint, build)`,
-  `Test (PostgreSQL 17, coverage)`, `DCO sign-off`, `Analyze (javascript-typescript)`,
+  `Test (PostgreSQL 19, coverage)`, `DCO sign-off`, `Analyze (javascript-typescript)`,
   `Analyze (actions)` and `Dependency review`.
 - Required approvals: this is a real decision. With **one maintainer** you cannot approve your own pull
   request, so a rule of "1 approval" blocks every merge unless you add yourself as a bypass actor, which

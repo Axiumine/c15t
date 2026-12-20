@@ -5,14 +5,16 @@ import { randomInt } from 'node:crypto';
 import { createServer } from 'node:net';
 
 /*
- * Free-port helper. Ports are picked at random above 50000 (50001 to 65535) and proven free by
+ * Free-port helper. Ports are picked at random above 50000 (50001 to 60999) and proven free by
  * binding them on every interface: nginx in the test container listens on the wildcard address.
- * Part of that range is also the Linux ephemeral range (up to 60999), so a port can still be taken
- * by an outgoing connection between the probe and the server start; the bind probe makes that rare.
+ * The range stops at 60999, the end of the Linux ephemeral range: the self-hosted runner's firewall
+ * (docs/ci-runners.md) lets a job reach only loopback ports in that range, so a higher port is dropped.
+ * A port can still be taken by an outgoing connection between the probe and the server start; the
+ * bind probe makes that rare.
  */
 
 const LOW = 50_001;
-const HIGH = 65_536; // exclusive
+const HIGH = 61_000; // exclusive
 
 function canBind(port: number): Promise<boolean> {
   return new Promise((resolve) => {

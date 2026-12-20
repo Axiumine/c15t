@@ -37,7 +37,7 @@ The platform has to meet these requirements. They come from the project rules in
 Each claim names **code** (a file and function, as a link) and a **test** (a file and a test name).
 Line numbers are left out on purpose, because they go stale.
 
-- A test without a tag runs in the CI job `Test (PostgreSQL 17, coverage)` of
+- A test without a tag runs in the CI job `Test (PostgreSQL 19, coverage)` of
   [`ci.yml`](../.github/workflows/ci.yml) (`yarn test`, against a real PostgreSQL server).
 - A test tagged **[manual]** is run by a maintainer. At the time of writing, CI does not run the
   Playwright suite in [`e2e/`](../e2e) (`yarn test:e2e`, see [`e2e.md`](./e2e.md)) or

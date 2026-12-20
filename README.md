@@ -102,19 +102,18 @@ yarn dev                                    # consent-api, dashboard-api and Vit
 
 ## Supported platforms
 
-The platform runs on one Linux server behind nginx, with Node.js 26 and a PostgreSQL database. It needs systemd, or OpenRC on Alpine, or rc.d on FreeBSD.
+One server behind nginx, with Node.js 26 and PostgreSQL. It needs systemd, OpenRC (Alpine) or rc.d (FreeBSD). Tested on:
 
-| Distribution | Init system | Status |
-|---|---|---|
-| Debian, Ubuntu | systemd | Reference layout, used by the examples |
-| Fedora | systemd | Tested (Fedora 45 container: install, deploy, rollback, uninstall). SELinux enforcing, firewalld and a reboot tested (a virtual machine) |
-| RHEL, Rocky Linux, AlmaLinux | systemd | Tested (Rocky Linux 9.9 and AlmaLinux 10.3, virtual machines with SELinux enforcing: install, deploy, rollback, reboot, uninstall, firewalld with the Cloudflare allowlist). RHEL 9 needs the `nginx:1.26` module |
-| Alpine Linux | OpenRC | Tested (Alpine 3.25 container and virtual machine: install, deploy, rollback, reboot and hard power-off, uninstall). A weaker sandbox than systemd |
-| FreeBSD | rc.d, pf | Tested (FreeBSD 15.2 virtual machine: install, deploy, rollback, reboot, uninstall, the allowlist in pf). A weaker sandbox than systemd |
+- Debian 12, 13
+- Ubuntu 22.04, 24.04, 26.04
+- Fedora 44, 45
+- Rocky Linux 9.9, AlmaLinux 10.3, Oracle Linux 9.8
+- Alpine Linux 3.23, 3.25 (OpenRC)
+- FreeBSD 14.5, 15.2 (rc.d, pf)
 
-Details, the packages to install and the per-distribution notes are in [`docs/installation.md`](./docs/installation.md#supported-distributions). Tried it on another distribution? Report it in [issue #12](https://github.com/Axiumine/c15t/issues/12).
+What each run covered, and the per-distribution notes, are in [`docs/installation.md`](./docs/installation.md#supported-distributions). Tried another distribution? [Open an issue](https://github.com/Axiumine/c15t/issues/new).
 
-To install on a server, follow [`docs/installation.md` To connect a website, follow [`docs/adding-a-website.md`](./docs/adding-a-website.md).
+To install on a server, follow [`docs/installation.md`](./docs/installation.md). To connect a website, follow [`docs/adding-a-website.md`](./docs/adding-a-website.md).
 
 ## Documentation
 

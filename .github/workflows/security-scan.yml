@@ -23,11 +23,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Documentation-only pull requests skip the jobs below that need a build, a database or a code scanner
+  # (.github/workflows/changes.yml).
+  changes:
+    name: Changes
+    uses: ./.github/workflows/changes.yml
+
   semgrep:
     name: semgrep
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
     # Self-hosted runners (docs/ci-runners.md). A pull request from a fork, or one whose head repository
     # cannot be read, runs on a GitHub-hosted VM instead.
-    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON('["app1"]') }}
     timeout-minutes: 15
     steps:
       - name: Check out
@@ -59,7 +67,7 @@ jobs:
     name: trivy
     # Self-hosted runners (docs/ci-runners.md). A pull request from a fork, or one whose head repository
     # cannot be read, runs on a GitHub-hosted VM instead.
-    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON('["app1"]') }}
     timeout-minutes: 15
     steps:
       - name: Check out
