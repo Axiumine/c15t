@@ -1,0 +1,41 @@
+name: Changes
+
+# Called by ci.yml, codeql.yml, security-scan.yml, dependency-review.yml and qodana.yml (`uses:`). Says whether a
+# pull request changes documentation only, so that they skip the jobs that a documentation change cannot affect.
+# See scripts/ci-changes.mjs for the rule: anything but "a pull request of Markdown files and docs/ images" is
+# `false`, an error included, so a doubt runs the whole CI.
+#
+# A job that is skipped through `needs` + `if` counts as passed for a required status check, so the required
+# checks of the main protection ruleset never stay pending. The callers use the same expression everywhere:
+#   if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
+# It also runs the job when this one failed.
+
+on:
+  workflow_call:
+    outputs:
+      docs_only:
+        description: '"true" when the pull request changes documentation files only, "false" otherwise'
+        value: ${{ jobs.changes.outputs.docs_only }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Changes
+    # A GitHub-hosted VM, not the self-hosted runners: it takes seconds, and it must not wait in the queue of the
+    # jobs it decides about. The pull request's merge commit and its first parent are all it needs.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Docs only?
+        id: diff
+        run: node scripts/ci-changes.mjs
