@@ -15,13 +15,34 @@ seconds instead of after a push. **CI is the authority.** A hook can be skipped 
 | `git commit` → **commit-msg** | on the message | DCO sign-off: a `Signed-off-by: Name <email>` line (`scripts/git-hooks.mjs commit-msg`) | instant |
 | `git push` → **pre-push** (piped: stops at the first failure) | on the whole tree | 1. `typecheck` (`tsc -b`, also writes the declarations the type-aware ESLint rules read) 2. in parallel: `lint` (Biome), `lint:eslint`, `knip`, `type-coverage`, `fta`, `code-caps`, `spdx:check` 3. `test:coverage` (Vitest, 100% statements, branches, functions and lines) 4. `test:scripts-coverage` (the `node:test` suites of `scripts/`, 100%) 5. in parallel: `semgrep`, `trivy` (skipped with a message when the tool is not installed) | 30 s warm, a few minutes cold |
 | `git merge`, `git checkout` → **post-merge**, **post-checkout** | after the fact | a reminder to run `yarn install` when `yarn.lock` changed | instant |
-| **Pull request** (CI) | on the merge result | the same checks as workflow jobs: *Verify* (typecheck, Biome, SPDX, build, infra script tests), *Static analysis* (ESLint, knip, type coverage, FTA, code caps, scripts coverage), *Test* (PostgreSQL 17, 100% coverage), *Reproducible build*, *Security scan* (Semgrep, Trivy), CodeQL, dependency review, DCO, and *Qodana* when the `QODANA_TOKEN` secret exists (a notice "skipped" otherwise) | 5 min, Qodana longer |
+| **Pull request** (CI) | on the merge result | the same checks as workflow jobs: *Verify* (typecheck, Biome, SPDX, build, infra script tests), *Static analysis* (ESLint, knip, type coverage, FTA, code caps, scripts coverage), *Test* (PostgreSQL 19, 100% coverage), *Reproducible build*, *Security scan* (Semgrep, Trivy), CodeQL, dependency review, DCO, and *Qodana* when the `QODANA_TOKEN` secret exists (a notice "skipped" otherwise) | 5 min, Qodana longer |
 | **Schedule** (CI) | weekly | *Security scan* again (rules and advisories change without a commit), *Qodana* (Tuesdays, same reason), OpenSSF Scorecard, *Mutation testing* (Mondays, [below](#mutation-testing-strykerjs), self-hosted runners) |  |
 
 The required status checks of the `main` ruleset are listed in `docs/scorecard.md`. *Static analysis*,
 *Reproducible build* and *Security scan* run on every pull request but are not required checks until the
 maintainer adds them to the ruleset. *Qodana* is not one either and should not become one: without the secret it
 is skipped and green, which proves nothing (`docs/security-scanning.md`, "Qodana").
+
+### Documentation-only pull requests
+
+A pull request whose every changed file is Markdown (anywhere) or an image under `docs/` skips the jobs that
+a documentation change cannot affect: *Verify*, *Static analysis*, *Reproducible build*, *Test*, both *Analyze*
+(CodeQL) jobs, *semgrep*, *Dependency review* and *Qodana*. It still gets *DCO sign-off*, *trivy* (it scans
+documents for secrets too) and *Docs (SPDX headers)*, the only check that can fail on a new Markdown file
+(`spdx:check`: a header or a `REUSE.toml` entry).
+
+- `.github/workflows/changes.yml` decides, with `scripts/ci-changes.mjs` (unit-tested, in `test:scripts-coverage`).
+  It lists the pull request's files from the merge commit (`git diff HEAD^1 HEAD`). It answers `true` only for a
+  pull request with at least one file, all of them documentation. A push, a schedule, a workflow run by hand,
+  an empty list or a git error answer `false`, and the whole CI runs.
+- A job skipped through `needs` + `if` is reported as skipped, and GitHub counts a skipped job as passed for a
+  required status check, so no required check stays pending. Never use `paths` or `paths-ignore` on a
+  workflow for this: the workflow would not start, and its required checks would wait forever.
+- The two CodeQL analyses are two jobs, not a matrix, because a matrix job that `if` skips is reported under
+  the unexpanded name `Analyze (${{ matrix.language }})`.
+- Every skipped job has the same condition: `!cancelled() && (needs.changes.result != 'success' ||
+  needs.changes.outputs.docs_only != 'true')`. If the `changes` job itself fails, the jobs run.
+- To make a new file type count as documentation, change `isDocFile` and its test, nothing else.
 
 ## The gates
 

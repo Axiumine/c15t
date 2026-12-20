@@ -17,8 +17,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  analyze:
-    name: Analyze (${{ matrix.language }})
+  # Documentation-only pull requests skip both analyses (.github/workflows/changes.yml).
+  changes:
+    name: Changes
+    uses: ./.github/workflows/changes.yml
+
+  # Two jobs, not a matrix: a matrix job that `if` skips is reported under the unexpanded name
+  # "Analyze (${{ matrix.language }})", so the required checks "Analyze (javascript-typescript)" and
+  # "Analyze (actions)" would stay pending on a documentation-only pull request.
+  analyze-javascript-typescript:
+    name: Analyze (javascript-typescript)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
     # Self-hosted runners (docs/ci-runners.md). A pull request from a fork, or one whose head repository
     # cannot be read, runs on a GitHub-hosted VM instead.
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON('["app1","codeql"]') }}
@@ -27,11 +37,6 @@ jobs:
       security-events: write # upload the SARIF results
       contents: read
       actions: read # CodeQL reads workflow run metadata
-    strategy:
-      fail-fast: false
-      matrix:
-        # `actions` analyzes the workflow files themselves (script injection, unsafe triggers).
-        language: [javascript-typescript, actions]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,7 +45,6 @@ jobs:
 
       # The TypeScript extractor starts `node`. GitHub-hosted runners ship it; the self-hosted ones do not.
       - name: Set up Node.js
-        if: ${{ matrix.language == 'javascript-typescript' }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -49,7 +53,7 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          languages: ${{ matrix.language }}
+          languages: javascript-typescript
           # Interpreted languages need no build.
           build-mode: none
           queries: security-extended
@@ -57,4 +61,36 @@ jobs:
       - name: Analyze
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          category: /language:${{ matrix.language }}
+          category: /language:javascript-typescript
+
+  # `actions` analyzes the workflow files themselves (script injection, unsafe triggers).
+  analyze-actions:
+    name: Analyze (actions)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
+    # Self-hosted runners (docs/ci-runners.md). A pull request from a fork, or one whose head repository
+    # cannot be read, runs on a GitHub-hosted VM instead.
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON('["self-hosted","Linux","X64"]') }}
+    timeout-minutes: 30
+    permissions:
+      security-events: write # upload the SARIF results
+      contents: read
+      actions: read # CodeQL reads workflow run metadata
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: actions
+          # Interpreted languages need no build.
+          build-mode: none
+          queries: security-extended
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:actions

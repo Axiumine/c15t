@@ -70,7 +70,14 @@ fi
 log "waiting for PostgreSQL at ${PGHOST}:${PGPORT}"
 for attempt in $(seq 1 30); do
   if "$psql_bin" -X -q -t -A -c 'select 1' > /dev/null 2>&1; then break; fi
-  [[ "$attempt" -lt 30 ]] || die 'PostgreSQL did not accept connections within 60 s'
+  if [[ "$attempt" -ge 30 ]]; then
+    # Say why: the container state and its last log lines, when this runs next to the container.
+    if [[ -n "${PG_CONTAINER:-}" ]] && command -v docker > /dev/null 2>&1; then
+      docker ps --all --filter "name=${PG_CONTAINER}" --format '[ci-bootstrap-db] container {{.Names}}: {{.Status}}' >&2 || true
+      docker logs --tail 40 "$PG_CONTAINER" >&2 2>&1 || true
+    fi
+    die 'PostgreSQL did not accept connections within 60 s'
+  fi
   sleep 2
 done
 

@@ -20,8 +20,39 @@ env:
   YARN_ENABLE_TELEMETRY: "0"
 
 jobs:
+  # Documentation-only pull requests skip the jobs below that need a build, a database or a code scanner
+  # (.github/workflows/changes.yml).
+  changes:
+    name: Changes
+    uses: ./.github/workflows/changes.yml
+
+  # What a documentation-only pull request still gets from this workflow: the SPDX check (a new Markdown file
+  # needs a REUSE.toml entry). On any other change this job is skipped, and Verify runs the same check.
+  docs:
+    name: Docs (SPDX headers)
+    needs: changes
+    if: ${{ needs.changes.result == 'success' && needs.changes.outputs.docs_only == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Check SPDX headers
+        run: node scripts/add-spdx-headers.mjs --check
+
   verify:
     name: Verify (typecheck, lint, build)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
     # Self-hosted runners (docs/ci-runners.md). A pull request from a fork, or one whose head repository
     # cannot be read, runs on a GitHub-hosted VM instead.
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON('["app1"]') }}
@@ -63,6 +94,8 @@ jobs:
   # a failure is a change that made the code worse, not a backlog.
   static-analysis:
     name: Static analysis (ESLint, knip, type coverage, FTA, code caps)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
     # Self-hosted runners (docs/ci-runners.md). A pull request from a fork, or one whose head repository
     # cannot be read, runs on a GitHub-hosted VM instead.
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON('["app1"]') }}
@@ -104,6 +137,8 @@ jobs:
   # commit twice and installs from the lockfile in each clone, so this job needs no install of its own.
   reproducible:
     name: Reproducible build
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
     # Self-hosted runners (docs/ci-runners.md). A pull request from a fork, or one whose head repository
     # cannot be read, runs on a GitHub-hosted VM instead.
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON('["app1"]') }}
@@ -126,7 +161,9 @@ jobs:
   # (a green run must mean the database was exercised), so there is no database-free run of
   # `yarn test`: every test runs here, against a real PostgreSQL server.
   test:
-    name: Test (PostgreSQL 17, coverage)
+    name: Test (PostgreSQL 19, coverage)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
     # Self-hosted runners (docs/ci-runners.md). A pull request from a fork, or one whose head repository
     # cannot be read, runs on a GitHub-hosted VM instead.
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON('["self-hosted","Linux","X64"]') }}
@@ -137,10 +174,10 @@ jobs:
       # Several date-range tests assume UTC. GitHub-hosted runners are UTC already; this keeps
       # the result the same when the job is reproduced on a machine with another time zone.
       TZ: UTC
-      # postgres:17 (17.11), the multi-arch image index, pinned by digest. Dependabot does not
+      # postgres:19 (19.0), the multi-arch image index, pinned by digest. Dependabot does not
       # update an image named in an env value, so bump the digest by hand: it is the
       # Docker-Content-Digest header of the registry manifest for the tag.
-      PG_IMAGE: postgres:17@sha256:31ba9c94a03ada9988f2bb493a22a75eef3a185884533e5cdbcd498ea835b08f
+      PG_IMAGE: postgres:19@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
       # Unique per run, so jobs that share a runner host never meet, and the last step can remove it.
       PG_CONTAINER: c15t-ci-pg-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
