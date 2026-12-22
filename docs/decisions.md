@@ -137,7 +137,7 @@ Decided by the owner on 2026-12-22: "Remove qodana from c15t !! C15t must cal qo
 |---|---|
 | `pre-commit` | secret guard, format and lint of what is staged (and the SPDX header and size cap checks) |
 | `pre-push` | types, the static analysers, Semgrep and Trivy. No test |
-| Pull request and `main`, in CI | the same, the build and the reproducible build, the unit and integration tests with 100% coverage, CodeQL, dependency review, DCO; Scorecard on `main` |
+| Pull request and `main`, in CI | the same, the build and the reproducible build, the unit and integration tests with 100% coverage, CodeQL; dependency review and DCO on a pull request only; Scorecard on `main` only |
 | A `v*` tag, in CI (`release.yml`) | the checks and tests again, Semgrep and Trivy, Qodana, mutation testing, the Playwright suite and the nginx container test. Nothing is built, signed or published unless all pass |
 
 - **Qodana runs only in CI, and only for a release.** It has no pull-request, push, schedule or manual trigger. `yarn qodana`, `scripts/qodana.sh` and the Infisical reader that only it used (`scripts/infisical-secret.mjs`, `@infisical/sdk`) are removed. A release fails, and does not skip, when the `QODANA_TOKEN` secret is missing.

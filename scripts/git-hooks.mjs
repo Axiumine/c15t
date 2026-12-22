@@ -70,9 +70,12 @@ const ENV_SECRETS = new Set([
   'PGPASSWORD',
   'INFISICAL_CLIENT_SECRET',
 ]);
-// A literal value: not a variable, not a <placeholder>.
+// A literal value: not a variable, not a <placeholder>. After `:` (YAML, object literals) it must also look like
+// a token and end the line, so that `NAME: z.string().min(16)` does not count.
 const LITERAL = /^[^\s"'$<]{16}/;
-const PLACEHOLDER = /^(?:test|dummy|fake|example|placeholder|changeme|throwaway|ci-only|your[-_])/;
+const TOKEN = /^[\w+/=-]{16,}["']?,?$/;
+const URL_PASSWORD = /:\/\/[^:/\s]+:([^@\s$<{]{12,})@/;
+const PLACEHOLDER = /^(?:test|dummy|fake|example|placeholder|changeme|throwaway|ci-only|your[-_])/i;
 
 /** True for a path that is a secret file by its name. */
 function isSecretPath(file) {
@@ -82,19 +85,34 @@ function isSecretPath(file) {
   return name.startsWith('.env.') || SECRET_SUFFIX.test(name);
 }
 
-/** True for `NAME=value` of a secret variable of this repository with a real-looking value. */
+/** `NAME=value` or `NAME: value`, also commented out, after `export` or in systemd's `Environment=`. */
+function assignment(line) {
+  const text = line
+    .trim()
+    .replace(/^#+ */, '')
+    .replace(/^export /, '')
+    .replace(/^Environment="?/, '');
+  const at = text.search(/[=:]/);
+  if (at === -1) return null;
+  const value = text.slice(at + 1).trim();
+  return {
+    name: text.slice(0, at).replaceAll(/["']/g, '').trim(),
+    operator: text.charAt(at),
+    value: value.replace(/^["']/, ''),
+  };
+}
+
+/** True for a secret variable or a database URL of this repository with a real-looking value. */
 function isEnvSecret(line) {
-  const at = line.indexOf('=');
-  if (at === -1) return false;
-  const name = line
-    .slice(0, at)
-    .trim()
-    .replace(/^export /, '');
-  const value = line
-    .slice(at + 1)
-    .trim()
-    .replace(/^["']/, '');
-  return ENV_SECRETS.has(name) && LITERAL.test(value) && !PLACEHOLDER.test(value);
+  const found = assignment(line);
+  if (found === null) return false;
+  const { name, operator, value } = found;
+  if (name.startsWith('DATABASE_URL')) {
+    const password = URL_PASSWORD.exec(value)?.[1];
+    return password !== undefined && !PLACEHOLDER.test(password);
+  }
+  const shape = operator === '=' ? LITERAL : TOKEN;
+  return ENV_SECRETS.has(name) && shape.test(value) && !PLACEHOLDER.test(value);
 }
 
 /** What the added line looks like it holds, or null. */
@@ -103,10 +121,11 @@ export function secretKind(line) {
   return SECRET_VALUES.find(([, pattern]) => pattern.test(line))?.[0] ?? null;
 }
 
-/** Runs a command; returns its exit status and trimmed stdout (status is null when it cannot start). */
-export function run(command, args, options = {}) {
+/** Runs a command; returns its exit status and stdout, trimmed unless `raw` (status is null when it cannot start). */
+export function run(command, args, { raw = false, ...options } = {}) {
   const result = spawnSync(command, args, { encoding: 'utf8', ...options });
-  return { status: result.status, stdout: (result.stdout ?? '').trim() };
+  const stdout = result.stdout ?? '';
+  return { status: result.status, stdout: raw ? stdout : stdout.trim() };
 }
 
 /** Output of a git command about the index. Throws when git fails: a guard that could not look must not pass. */
@@ -114,6 +133,8 @@ function staged(exec, root, args) {
   const result = exec('git', ['--literal-pathspecs', 'diff', '--cached', ...args], {
     cwd: root,
     maxBuffer: 256 * 1024 * 1024,
+    // A file name can start with a space.
+    raw: true,
   });
   if (result.status !== 0) throw new Error('git could not read the staged change');
   return result.stdout;
@@ -121,7 +142,15 @@ function staged(exec, root, args) {
 
 /** The kinds of secret that the added lines of one staged file look like. */
 function addedSecrets(exec, root, file) {
-  const flags = ['-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--diff-filter=ACMR'];
+  // --text: a NUL byte must not hide the rest of a file. T: a symlink replaced by a regular file.
+  const flags = [
+    '-U0',
+    '--text',
+    '--no-color',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--diff-filter=ACMRT',
+  ];
   const lines = staged(exec, root, [...flags, '--', file]).split('\n');
   // Everything before the first hunk is the header ("+++ b/<file>" included).
   const firstHunk = lines.findIndex((line) => line.startsWith('@@'));
@@ -135,7 +164,7 @@ function addedSecrets(exec, root, file) {
  * value.
  */
 export function stagedSecrets({ root = process.cwd(), exec = run } = {}) {
-  const names = staged(exec, root, ['--name-only', '-z', '--diff-filter=ACMR']);
+  const names = staged(exec, root, ['--name-only', '-z', '--diff-filter=ACMRT']);
   return names
     .split('\0')
     .filter(Boolean)

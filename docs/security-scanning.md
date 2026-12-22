@@ -305,6 +305,6 @@ docker buildx imagetools inspect jetbrains/qodana-js:<major.minor>      # the "D
 Put the SHA and its `# vX.Y.Z` comment on the `uses:` line of the Qodana step, the CLI version and SHA-256 in the
 `env:` of "Install the Qodana CLI", and the tag and digest in the `image:`
 line of `qodana.yaml` (also the comment that names the tag). Run `qodana pull` in a directory that holds
-`qodana.yaml` (it pulls the digest and fails if it does not exist), `actionlint` on the workflow, then start the
-workflow by hand and read the result before the change is merged. The image tag is moved by JetBrains when it
+`qodana.yaml` (it pulls the digest and fails if it does not exist) and `actionlint` on the workflow. The workflow
+has no manual trigger, so a new pin first runs at the next release: read that result. The image tag is moved by JetBrains when it
 ships a fix, so look at the digest again about every quarter, as for the PostgreSQL image.

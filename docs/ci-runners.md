@@ -16,7 +16,7 @@ is gated by a maintainer's approval.
 | `mutation.yml` (StrykerJS) | The same Docker-capable self-hosted runners, always: plain `[self-hosted, Linux, X64]`, no fork fallback. It starts only for a release (`release.yml`, a `v*` tag) and on `workflow_dispatch`, never on `pull_request` or `pull_request_target`, so a fork cannot make it run. It is not a pull request check. A release waits while no such runner is online. |
 | `qodana.yml`, `e2e.yml` (Playwright, nginx container) | GitHub-hosted `ubuntu-24.04`, always. They start for a release; `e2e.yml` also on `workflow_dispatch`. |
 | `visual.yml` (screenshot baselines) | GitHub-hosted `ubuntu-24.04`, always: no fork fallback and no self-hosted label. It starts only on `workflow_dispatch`, never on `pull_request`, and it is not a pull request check. It starts its own PostgreSQL with `scripts/ci-start-postgres.sh` (random port) and needs Docker, `psql` and `ss` from the runner image. |
-| `release.yml`, `scorecard.yml` | GitHub-hosted, always. |
+| `release.yml`, `scorecard.yml` | GitHub-hosted. The gates that `release.yml` calls keep their own runners (rows above): `ci.yml` and `security-scan.yml` on `app1` and the self-hosted runners, `mutation.yml` on the self-hosted ones. A release needs both online. |
 
 Load of the mutation run: Stryker starts one test worker per core by default; the workflow passes
 `--concurrency 4` so a 8 to 12 CPU host stays usable for other jobs. A cold run needs about 8 minutes on 32 cores, and took 41 minutes on the first self-hosted run (an 8 CPU runner with `--concurrency 4`). The job has a 90 minute limit.

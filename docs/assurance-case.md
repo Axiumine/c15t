@@ -43,10 +43,11 @@ Line numbers are left out on purpose, because they go stale.
   (`yarn test:e2e`, see [`e2e.md`](./e2e.md)) and
   [`infra/test/nginx-snippet.test.sh`](../infra/test/nginx-snippet.test.sh), which needs Docker, run in CI for a
   release ([`e2e.yml`](../.github/workflows/e2e.yml)) and when a maintainer runs them.
-  CI runs two other infra scripts on every pull request, in the step `Test the infra scripts` of the `verify` job:
-  [`infra/test/uninstall.test.sh`](../infra/test/uninstall.test.sh) and
-  [`infra/test/update-cloudflare-ips.test.sh`](../infra/test/update-cloudflare-ips.test.sh). The second one
-  is cited in 4.3.
+  CI runs the other infra scripts on every pull request that changes more than documentation, in the step
+  `Test the infra scripts` of the `verify` job:
+  [`uninstall.test.sh`](../infra/test/uninstall.test.sh), [`openrc.test.sh`](../infra/test/openrc.test.sh),
+  [`freebsd.test.sh`](../infra/test/freebsd.test.sh) and
+  [`update-cloudflare-ips.test.sh`](../infra/test/update-cloudflare-ips.test.sh). The last one is cited in 4.3.
 - Where there is no test, or the test is weaker than the claim, the text says so. All of these are
   collected in [Known gaps](#known-gaps).
 

@@ -40,7 +40,7 @@ yarn install              # the repository's .yarnrc.yml sets nodeLinker: node-m
 
 `yarn install` also installs the Git hooks (lefthook: a secret guard, Biome, SPDX and size caps before a commit,
 the DCO sign-off check on the message, types and static checks before a push). No hook runs a test: run them
-yourself. The hooks are optional and CI runs the same checks: see
+yourself. The hooks are optional and CI runs the same checks, except the secret guard and `shellcheck`: see
 [`docs/quality-gates.md`](./docs/quality-gates.md) for the order and how to skip one run. fnm and mise read
 `.nvmrc` if you want a Node version manager.
 
@@ -395,7 +395,7 @@ fixed on `main` and released as the next patch version. Do the version bump firs
 
 The release workflow first runs every gate on the tagged commit: the checks and tests, Semgrep and Trivy, Qodana,
 mutation testing, the Playwright suite and the nginx container test ([decisions.md D12](./docs/decisions.md)).
-If one fails, nothing is built or published. Mutation testing needs a self-hosted runner online.
+If one fails, nothing is built or published. The `app1` runner and a self-hosted runner must be online.
 
 It then builds the assets, signs them with Sigstore, attaches provenance and an SBOM, and
 publishes the GitHub release. The dashboard-web tarball contains `apps/dashboard-web/dist/THIRD-PARTY-NOTICES.md`,

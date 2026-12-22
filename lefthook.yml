@@ -3,7 +3,7 @@
 #
 # Git hooks (lefthook). Installed by `yarn install` (root postinstall -> scripts/git-hooks.mjs install);
 # docs/quality-gates.md has the pipeline and the reasons. CI is the authority: a hook is a fast local
-# warning, never the only gate. The hooks are light on purpose (docs/decisions.md D12): no test, coverage,
+# warning. Only the secret guard and shellcheck exist in the hooks alone. The hooks are light on purpose (docs/decisions.md D12): no test, coverage,
 # mutation or end-to-end run here. Tests run on every pull request, the heavy checks at a v* release tag.
 #
 #   pre-commit   what is staged: the secret guard, formatting and Biome rules, shell lint; plus the SPDX

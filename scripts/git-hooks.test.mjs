@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Axiumine
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -243,13 +243,23 @@ test('secretKind recognises keys and tokens, and leaves placeholders alone', () 
     fake('AGE-SECRET-KEY-1', 20),
     fake('BETTER_AUTH_SECRET=', 32, 'f'),
     fake('export QODANA_TOKEN="', 40, 'e'),
+    fake('# BETTER_AUTH_SECRET=', 32, 'f'),
+    fake('  BETTER_AUTH_SECRET: ', 32, 'f'),
+    `${fake('  "C15T_ADMIN_API_KEY": "', 32, 'f')}",`,
+    fake('Environment=PGPASSWORD=', 24, 'f'),
+    `${fake('DATABASE_URL_DASHBOARD=postgresql://dashboard:', 24, 'f')}@db.internal:5432/c15t`,
   ]) {
     assert.notEqual(secretKind(line), null, line.slice(0, 12));
   }
   for (const line of [
     '',
     'BETTER_AUTH_SECRET=',
-    '# BETTER_AUTH_SECRET=0123456789abcdef0123',
+    '# BETTER_AUTH_SECRET=',
+    'BETTER_AUTH_SECRET: z.string().min(32),',
+    ['C15T_ADMIN_API_KEY: ', '{{ secrets.C15T_ADMIN_API_KEY }}'].join('$'),
+    'DATABASE_URL_C15T=postgresql://c15t_api:<password>@db.internal/c15t',
+    `${fake('DATABASE_URL_C15T=postgresql://c15t_api:test-', 24)}@localhost/c15t`,
+    'DATABASE_URL_C15T=',
     'PGPASSWORD=ci-only-throwaway-admin-password',
     ['PGPASSWORD=', '{{ env.CI_PG_ADMIN_PASSWORD }}'].join('$'),
     fake('BETTER_AUTH_SECRET=test-', 32),
@@ -260,10 +270,11 @@ test('secretKind recognises keys and tokens, and leaves placeholders alone', () 
 });
 
 /** A throwaway repository with `files` staged; returns what the guard says about it. */
-function stage(files) {
+function stage(files, prepare = () => {}) {
   const root = mkdtempSync(join(tmpdir(), 'c15t-secrets-'));
   try {
     assert.equal(run('git', ['init', '--quiet'], { cwd: root }).status, 0);
+    prepare(root);
     for (const [name, text] of Object.entries(files)) {
       mkdirp(dirname(join(root, name)));
       put(join(root, name), text);
@@ -291,6 +302,28 @@ test('stagedSecrets names a secret file and an added secret, and never prints th
   ]);
   assert.ok(!found.join(' ').includes(token));
   assert.deepEqual(stage({ 'a.txt': '++ plain\n' }), []);
+});
+
+test('stagedSecrets looks past a NUL byte, a space before a name and a symlink that becomes a file', () => {
+  const token = fake('ghp_', 36);
+  assert.deepEqual(stage({ 'blob.bin': `\0\n${token}\n` }), [
+    'blob.bin: looks like it adds a GitHub token',
+  ]);
+  assert.deepEqual(stage({ ' lead.txt': `${token}\n` }), [
+    ' lead.txt: looks like it adds a GitHub token',
+  ]);
+  const commitLink = (root) => {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixture in a temporary directory
+    symlinkSync('nowhere', join(root, 'key'));
+    const git = (...args) =>
+      run('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.org', ...args], { cwd: root });
+    assert.equal(git('add', 'key').status, 0);
+    assert.equal(git('commit', '--quiet', '--no-verify', '-m', 'link').status, 0);
+    rmSync(join(root, 'key'));
+  };
+  assert.deepEqual(stage({ key: `${token}\n` }, commitLink), [
+    'key: looks like it adds a GitHub token',
+  ]);
 });
 
 test('stagedSecrets refuses to pass when git cannot be read', () => {
