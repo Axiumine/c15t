@@ -40,25 +40,66 @@ export function hasSignoff(message) {
 }
 
 // Files that hold secrets by convention. The committed templates (env.example, infra/test/test.env) do not match.
-const SECRET_PATH =
-  /(?:^|\/)(?:\.env(?:\..*)?|\.envrc|\.npmrc|\.netrc|\.pgpass|id_rsa|id_dsa|id_ecdsa|id_ed25519|credentials\.json)$|\.(?:pem|key|p12|pfx|jks)$|(?:^|\/)secrets\//;
+const SECRET_NAMES = new Set([
+  '.env',
+  '.envrc',
+  '.npmrc',
+  '.netrc',
+  '.pgpass',
+  'id_rsa',
+  'id_dsa',
+  'id_ecdsa',
+  'id_ed25519',
+  'credentials.json',
+]);
+const SECRET_SUFFIX = /\.(?:pem|key|p12|pfx|jks)$/;
 
 // Narrow on purpose: a guard that fires on placeholders gets skipped. Semgrep (p/secrets) and Trivy look
 // wider, before a push and in CI.
 const SECRET_VALUES = [
   ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
   ['an AWS access key id', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
-  ['a GitHub token', /\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60})/],
+  ['a GitHub token', /\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_\w{60})/],
   ['an npm token', /\bnpm_[A-Za-z0-9]{36}\b/],
   ['an age secret key', /AGE-SECRET-KEY-1[0-9A-Z]{20}/],
-  [
-    'a secret in an env line',
-    /^\s*(?:export\s+)?(?:QODANA_TOKEN|BETTER_AUTH_SECRET|C15T_ADMIN_API_KEY|PGPASSWORD|INFISICAL_CLIENT_SECRET)\s*=\s*["']?(?!test|dummy|fake|example|placeholder|changeme|throwaway|ci-only|your[-_])[^\s"'$<]{16}/,
-  ],
 ];
+const ENV_SECRETS = new Set([
+  'QODANA_TOKEN',
+  'BETTER_AUTH_SECRET',
+  'C15T_ADMIN_API_KEY',
+  'PGPASSWORD',
+  'INFISICAL_CLIENT_SECRET',
+]);
+// A literal value: not a variable, not a <placeholder>.
+const LITERAL = /^[^\s"'$<]{16}/;
+const PLACEHOLDER = /^(?:test|dummy|fake|example|placeholder|changeme|throwaway|ci-only|your[-_])/;
+
+/** True for a path that is a secret file by its name. */
+function isSecretPath(file) {
+  const folders = file.split('/');
+  const name = folders.pop();
+  if (folders.includes('secrets') || SECRET_NAMES.has(name)) return true;
+  return name.startsWith('.env.') || SECRET_SUFFIX.test(name);
+}
+
+/** True for `NAME=value` of a secret variable of this repository with a real-looking value. */
+function isEnvSecret(line) {
+  const at = line.indexOf('=');
+  if (at === -1) return false;
+  const name = line
+    .slice(0, at)
+    .trim()
+    .replace(/^export /, '');
+  const value = line
+    .slice(at + 1)
+    .trim()
+    .replace(/^["']/, '');
+  return ENV_SECRETS.has(name) && LITERAL.test(value) && !PLACEHOLDER.test(value);
+}
 
 /** What the added line looks like it holds, or null. */
 export function secretKind(line) {
+  if (isEnvSecret(line)) return 'a secret in an env line';
   return SECRET_VALUES.find(([, pattern]) => pattern.test(line))?.[0] ?? null;
 }
 
@@ -99,7 +140,7 @@ export function stagedSecrets({ root = process.cwd(), exec = run } = {}) {
     .split('\0')
     .filter(Boolean)
     .flatMap((file) => {
-      if (SECRET_PATH.test(file)) return [`${file}: a secret file must not be committed`];
+      if (isSecretPath(file)) return [`${file}: a secret file must not be committed`];
       return addedSecrets(exec, root, file).map((kind) => `${file}: looks like it adds ${kind}`);
     });
 }
