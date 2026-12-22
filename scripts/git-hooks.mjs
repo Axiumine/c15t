@@ -5,6 +5,7 @@
 // Helpers for the Git hooks that lefthook runs (lefthook.yml, docs/quality-gates.md):
 //
 //   node scripts/git-hooks.mjs commit-msg <message file>   fails unless the commit carries a DCO sign-off
+//   node scripts/git-hooks.mjs secrets                     fails when the staged change adds a secret
 //   node scripts/git-hooks.mjs install                     installs the hooks; never fails, never overrides
 //
 // `install` runs as the root `postinstall`, so it must not break `yarn install` where there is nothing to
@@ -38,10 +39,69 @@ export function hasSignoff(message) {
   return EXEMPT_SUBJECT.test(lines.join('\n')) || lines.some(isSignoffLine);
 }
 
+// Files that hold secrets by convention. The committed templates (env.example, infra/test/test.env) do not match.
+const SECRET_PATH =
+  /(?:^|\/)(?:\.env(?:\..*)?|\.envrc|\.npmrc|\.netrc|\.pgpass|id_rsa|id_dsa|id_ecdsa|id_ed25519|credentials\.json)$|\.(?:pem|key|p12|pfx|jks)$|(?:^|\/)secrets\//;
+
+// Narrow on purpose: a guard that fires on placeholders gets skipped. Semgrep (p/secrets) and Trivy look
+// wider, before a push and in CI.
+const SECRET_VALUES = [
+  ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+  ['an AWS access key id', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
+  ['a GitHub token', /\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60})/],
+  ['an npm token', /\bnpm_[A-Za-z0-9]{36}\b/],
+  ['an age secret key', /AGE-SECRET-KEY-1[0-9A-Z]{20}/],
+  [
+    'a secret in an env line',
+    /^\s*(?:export\s+)?(?:QODANA_TOKEN|BETTER_AUTH_SECRET|C15T_ADMIN_API_KEY|PGPASSWORD|INFISICAL_CLIENT_SECRET)\s*=\s*["']?(?!test|dummy|fake|example|placeholder|changeme|throwaway|ci-only|your[-_])[^\s"'$<]{16}/,
+  ],
+];
+
+/** What the added line looks like it holds, or null. */
+export function secretKind(line) {
+  return SECRET_VALUES.find(([, pattern]) => pattern.test(line))?.[0] ?? null;
+}
+
 /** Runs a command; returns its exit status and trimmed stdout (status is null when it cannot start). */
 export function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: 'utf8', ...options });
   return { status: result.status, stdout: (result.stdout ?? '').trim() };
+}
+
+/** Output of a git command about the index. Throws when git fails: a guard that could not look must not pass. */
+function staged(exec, root, args) {
+  const result = exec('git', ['--literal-pathspecs', 'diff', '--cached', ...args], {
+    cwd: root,
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  if (result.status !== 0) throw new Error('git could not read the staged change');
+  return result.stdout;
+}
+
+/** The kinds of secret that the added lines of one staged file look like. */
+function addedSecrets(exec, root, file) {
+  const flags = ['-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--diff-filter=ACMR'];
+  const lines = staged(exec, root, [...flags, '--', file]).split('\n');
+  // Everything before the first hunk is the header ("+++ b/<file>" included).
+  const firstHunk = lines.findIndex((line) => line.startsWith('@@'));
+  if (firstHunk === -1) return [];
+  const added = lines.slice(firstHunk).filter((line) => line.startsWith('+'));
+  return [...new Set(added.map((line) => secretKind(line.slice(1))).filter(Boolean))];
+}
+
+/**
+ * One message per staged file that is, or adds, a secret. Messages name the file and the kind, never the
+ * value.
+ */
+export function stagedSecrets({ root = process.cwd(), exec = run } = {}) {
+  const names = staged(exec, root, ['--name-only', '-z', '--diff-filter=ACMR']);
+  return names
+    .split('\0')
+    .filter(Boolean)
+    .flatMap((file) => {
+      if (SECRET_PATH.test(file)) return [`${file}: a secret file must not be committed`];
+      return addedSecrets(exec, root, file).map((kind) => `${file}: looks like it adds ${kind}`);
+    });
 }
 
 /** Why there is nothing to install here, or null when the hooks should be installed. */
@@ -78,6 +138,7 @@ export function main(
     err: (text) => process.stderr.write(`${text}\n`),
     read: readFileSync,
     install: installHooks,
+    secrets: stagedSecrets,
   },
 ) {
   const [command, file] = argv;
@@ -91,7 +152,14 @@ export function main(
     io.err('Amend with `git commit -s --amend`, or commit with `git commit -s`.');
     return 1;
   }
-  io.err('usage: git-hooks.mjs install | commit-msg <message file>');
+  if (command === 'secrets') {
+    const found = io.secrets();
+    if (found.length === 0) return 0;
+    for (const message of found) io.err(`pre-commit: ${message}`);
+    io.err('Keep secrets in the env file. A false positive: LEFTHOOK_EXCLUDE=secrets git commit.');
+    return 1;
+  }
+  io.err('usage: git-hooks.mjs install | secrets | commit-msg <message file>');
   return 2;
 }
 
