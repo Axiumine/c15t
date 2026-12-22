@@ -61,8 +61,8 @@ default owner).
   through its action).
 - Qodana (`qodana.yml`, `qodana.yaml`) has three pins that move together: `JetBrains/qodana-action` by commit SHA, the
   Qodana CLI by version and SHA-256 (checked in a step of its own before it runs), and the `jetbrains/qodana-js`
-  linter image by digest. Dependabot is told to leave the action alone, because the Qodana job is skipped on every
-  pull request (it runs at a release) and a bump of the action alone would merge untested; a maintainer bumps all three by hand
+  linter image by digest. Dependabot is told to leave the action alone, because no pull request runs the
+  Qodana job (it runs at a release) and a bump of the action alone would merge untested; a maintainer bumps all three by hand
   ([`security-scanning.md`](./security-scanning.md), "Update the pins").
 - Because of the SLSA exception, do not switch on the repository setting *Require actions to be pinned to
   a full-length commit SHA*: it rejects every `uses:` that is not a SHA, and `release.yml` would fail.

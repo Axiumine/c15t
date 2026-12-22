@@ -14,7 +14,7 @@ is gated by a maintainer's approval.
 | `codeql.yml` | The `app1` runner (`["app1","codeql"]`), same fork fallback. |
 | `ci.yml` job `test` (PostgreSQL container) | The organisation's other self-hosted runners (`[self-hosted, Linux, X64]`), the ones with Docker. A pull request from a fork, or one whose head repository cannot be read, runs on `ubuntu-24.04` instead. |
 | `mutation.yml` (StrykerJS) | The same Docker-capable self-hosted runners, always: plain `[self-hosted, Linux, X64]`, no fork fallback. It starts only for a release (`release.yml`, a `v*` tag) and on `workflow_dispatch`, never on `pull_request` or `pull_request_target`, so a fork cannot make it run. It is not a pull request check. A release waits while no such runner is online. |
-| `qodana.yml`, `e2e.yml` (Playwright, nginx container) | GitHub-hosted `ubuntu-24.04`, always. They start for a release and on `workflow_dispatch`. A pull request only triggers `qodana.yml`, where the job is skipped. |
+| `qodana.yml`, `e2e.yml` (Playwright, nginx container) | GitHub-hosted `ubuntu-24.04`, always. They start for a release; `e2e.yml` also on `workflow_dispatch`. |
 | `visual.yml` (screenshot baselines) | GitHub-hosted `ubuntu-24.04`, always: no fork fallback and no self-hosted label. It starts only on `workflow_dispatch`, never on `pull_request`, and it is not a pull request check. It starts its own PostgreSQL with `scripts/ci-start-postgres.sh` (random port) and needs Docker, `psql` and `ss` from the runner image. |
 | `release.yml`, `scorecard.yml` | GitHub-hosted, always. |
 

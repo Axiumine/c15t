@@ -28,8 +28,8 @@ updates:
       default-days: 7
     ignore:
       # Qodana moves together with the checksum of the Qodana CLI in qodana.yml and the digest of the linter
-      # image in qodana.yaml, by hand (docs/security-scanning.md, "Update the pins"). The Qodana job is
-      # skipped on every pull request (it runs at a release), so a bump of the action alone would
+      # image in qodana.yaml, by hand (docs/security-scanning.md, "Update the pins"). No pull request
+      # runs the Qodana job (it runs at a release), so a bump of the action alone would
       # merge untested. Dependabot security alerts for it are not affected by this list.
       - dependency-name: "JetBrains/qodana-action"
     groups:

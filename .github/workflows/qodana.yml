@@ -4,14 +4,9 @@ name: Qodana
 # analysis layer next to ESLint, Semgrep, Trivy and CodeQL. Configuration: qodana.yaml. What it does, what
 # it sends to Qodana Cloud and how to update the pins: docs/security-scanning.md ("Qodana").
 #
-# It runs at a release only (docs/decisions.md D12): release.yml calls this workflow on the tagged commit and
-# builds nothing unless it passes. `workflow_dispatch` runs it by hand. No pull request and no push is
-# scanned, and there is no local run.
-#
-# "Qodana" is a required status check of the "main: merge only with green CI" ruleset, so a pull request
-# still triggers this workflow and the job is skipped there (GitHub counts a skipped job as passed). That
-# check therefore proves nothing about a pull request. Drop the `pull_request` trigger only after the ruleset
-# stops asking for "Qodana", or nothing can merge.
+# It runs for a release only (docs/decisions.md D12): release.yml calls this workflow on the tagged commit and
+# builds nothing unless it passes. It has no other trigger: no pull request, push, schedule or manual run
+# scans, and there is no local run.
 #
 # The scan needs the repository secret QODANA_TOKEN (a Qodana Cloud project token) and FAILS without it: a
 # release must never pass on a scan that did not run. The Qodana CLI sends the token to Qodana Cloud (to check
@@ -19,12 +14,10 @@ name: Qodana
 # step has it in its environment. The repository is public, and so is its source. The report that goes to
 # Qodana Cloud is the findings with the code around them, plus qodana.yaml.
 on:
-  pull_request:
   workflow_call:
     secrets:
       QODANA_TOKEN:
         required: true
-  workflow_dispatch:
 
 # Qodana needs nothing but to read the repository: it analyses the files in the workspace, calls Qodana Cloud
 # with the QODANA_TOKEN, and writes its result to the job summary. The permissions the action's README asks
@@ -37,14 +30,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: qodana-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: qodana-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   qodana:
     name: Qodana
-    # Skipped on pull requests (see above). In a release, github.event_name is "push": the tag.
-    if: ${{ github.event_name != 'pull_request' }}
     # A GitHub-hosted VM, fresh for every release: scans on some self-hosted runners stopped with
     # "mkdir /data/results/log: permission denied".
     runs-on: ubuntu-24.04

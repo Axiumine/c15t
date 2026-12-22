@@ -90,11 +90,8 @@ based inspections, duplicated code, framework checks).
 - **For a release:** [`release.yml`](../.github/workflows/release.yml) calls
   [`qodana.yml`](../.github/workflows/qodana.yml) on the tagged commit and builds nothing unless the scan
   passes ([decisions.md D12](./decisions.md)). The whole tree is scanned.
-- **By hand:** *Actions, Qodana, Run workflow*.
-- **Nowhere else.** No pull request, push or schedule scans, and there is no local run.
-- **The required check named `Qodana`:** a ruleset on `main` asks for it on every pull request, so the workflow
-  still triggers there and skips the job. A skipped job counts as passed. That check says nothing about the
-  pull request.
+- **Nowhere else.** No pull request, push, schedule or manual run scans, and there is no local run. A ruleset
+  on `main` must not require a check named `Qodana`: nothing reports it on a pull request.
 
 ### What it needs
 
@@ -166,7 +163,7 @@ The job summary has the result, the log lists every finding (`--print-problems`)
 Cloud. When a release fails here, first check that the scan was sound: look for `qodana bootstrap:` in the log
 (the install or typecheck failed), for a mass of "unresolved" problems (the dependencies were not resolved),
 and for findings in paths that `exclude` should have removed. Then fix what is right and suppress what is
-wrong (below). To see the result before a tag, start the workflow by hand on `main`.
+wrong (below), and release the next patch version.
 
 ### Suppress a finding
 
@@ -285,7 +282,7 @@ Put the version and SHA-256 in the `env:` of the "Install Trivy" step and in the
 read the release notes and the advisories of `aquasecurity/trivy`, and run `yarn trivy`.
 
 **Qodana.** Three pins move together, and Dependabot updates none of them on its own (it is told to leave
-`JetBrains/qodana-action` alone in `.github/dependabot.yml`: the Qodana job is skipped on every pull request,
+`JetBrains/qodana-action` alone in `.github/dependabot.yml`: no pull request runs the Qodana job,
 so a bump of the action alone would merge untested). Choose an action release at
 least seven days old, then:
 

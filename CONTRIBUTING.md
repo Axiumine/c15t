@@ -124,8 +124,8 @@ and commit the lowered baseline: `--update` writes the baseline only if nothing 
 otherwise. The baseline never needs to go up. Its own test, `yarn test:scripts-coverage`, uses `node:test` and
 must keep the script and `scripts/code-caps/` at 100% lines, branches and functions.
 
-**Qodana** (`qodana.yaml`, the JetBrains inspections) runs only in CI, for a release and when the "Qodana"
-workflow is started by hand. There is no local command. A release stops when the number of problems is above the
+**Qodana** (`qodana.yaml`, the JetBrains inspections) runs only in CI, for a release. There is no local
+command and no manual run. A release stops when the number of problems is above the
 gate of `qodana.yaml` or the `QODANA_TOKEN` secret is missing. Do not fix or suppress Qodana findings in an
 unrelated change. See [`docs/security-scanning.md`](./docs/security-scanning.md), "Qodana".
 

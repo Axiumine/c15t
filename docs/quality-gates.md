@@ -20,10 +20,8 @@ ones earlier, so a failure shows up in seconds instead of after a push. Heavy ch
 | **A `v*` tag** (CI, `release.yml`) | the tagged commit, before anything is built | *Verify*, *Static analysis*, *Test*, *Reproducible build* and *Security scan* again, *Qodana*, *Mutation testing* ([below](#mutation-testing-strykerjs)), the Playwright suite and the nginx container test (`e2e.yml`). Any failure stops the release | 45 min, mostly mutation testing |
 | **Schedule** (CI) | weekly | *Security scan* and CodeQL again (rules and advisories change without a commit), OpenSSF Scorecard | |
 
-The required status checks of `main` are set by two rulesets (`gh api repos/Axiumine/c15t/rulesets`). One of
-them asks for a check named *Qodana*. On a pull request that job is always skipped, which GitHub counts as
-passed, so it proves nothing there: the scan itself gates the release (`docs/security-scanning.md`,
-"Qodana").
+The required status checks of `main` are set by two rulesets (`gh api repos/Axiumine/c15t/rulesets`). Neither
+may ask for *Qodana*: no pull request reports it (`docs/security-scanning.md`, "Qodana").
 
 ### Documentation-only pull requests
 
@@ -95,7 +93,7 @@ How to fix a failure of each analyser, and the reasons for its settings, are in 
 | Item | Decision |
 |---|---|
 | Node.js 24 | Not used. The runtime is Node 26 LTS, pinned by `.nvmrc`, `engines.node` and `packageManager` (decisions.md D8); `scripts/check-code-caps.ts` and the other tools run on it. |
-| Qodana (`jetbrains/qodana-js`) | **In CI only, at a release.** `qodana.yaml` and `.github/workflows/qodana.yml`, called by `release.yml` and startable by hand. It needs the `QODANA_TOKEN` repository secret and fails without it. There is no local run. It overlaps CodeQL, Semgrep and ESLint only in part. |
+| Qodana (`jetbrains/qodana-js`) | **In CI only, at a release.** `qodana.yaml` and `.github/workflows/qodana.yml`, called by `release.yml` and by nothing else. It needs the `QODANA_TOKEN` repository secret and fails without it. There is no local run. It overlaps CodeQL, Semgrep and ESLint only in part. |
 | Mutation testing (`yarn mutation`) | **At a release and by hand, in no hook and not a pull-request check.** `release.yml` calls `.github/workflows/mutation.yml`, which runs on the self-hosted runners ([`ci-runners.md`](./ci-runners.md)). A cold run took about 8 minutes on 32 cores and 41 minutes on an 8 CPU runner with `--concurrency 4`, so it must not block a push or a pull request. It is still a gate: the release stops when the score drops below `thresholds.break` ([below](#the-score-gate)). |
 | Visual regression (`yarn test:e2e:visual`) | **By hand only: in no hook, not a pull-request check and not a release gate.** `.github/workflows/visual.yml` (`workflow_dispatch`) makes and verifies the baselines on a GitHub-hosted `ubuntu-24.04` runner ([`ci-runners.md`](./ci-runners.md)). The dashboard uses system fonts, so an image is only valid on the platform that made it, and a hook would compare with images from another machine and fail for everyone. [Details below](#visual-regression-playwright-tohavescreenshot). |
 | FTA `score_cap` | **50**, the upper end of the "OK" band. When the check was added the cap was 65 (36 files scored between 50 and 65); those files were split into smaller modules and the cap was lowered to 50 (CONTRIBUTING.md, "Static analysers"). The worst file now scores about 49, so a change that makes a file worse than 50 must split it. |
