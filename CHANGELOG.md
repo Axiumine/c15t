@@ -16,6 +16,17 @@ their own "Security" heading and name the advisory.
 
 ## [Unreleased]
 
+### Changed
+
+- Contributors: the Git hooks are light (a secret guard, format and lint before a commit; types and static checks
+  before a push; no tests). Qodana, mutation testing, the Playwright suite and the nginx container test now run in CI
+  for a `v*` tag, and a release is published only when they and the other checks pass
+  (`docs/decisions.md` D12).
+
+### Removed
+
+- `yarn qodana` (`scripts/qodana.sh`) and the Infisical token reader that only it used. Qodana runs in CI only.
+
 ### Added
 
 - Alpine Linux (OpenRC) support. `infra/deploy.sh` picks OpenRC when there is no `systemctl` but an `rc-service`

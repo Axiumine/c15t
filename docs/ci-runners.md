@@ -12,8 +12,9 @@ is gated by a maintainer's approval.
 |---|---|
 | `ci.yml` jobs `verify`, `static-analysis` and `reproducible`, `dco.yml`, `dependency-review.yml`, `security-scan.yml` (Semgrep, Trivy) | The organisation's `app1` runner (`["app1"]`), which has no Docker. A pull request from a fork, or one whose head repository cannot be read, runs on `ubuntu-24.04` instead. |
 | `codeql.yml` | The `app1` runner (`["app1","codeql"]`), same fork fallback. |
-| `ci.yml` job `test` (PostgreSQL container), `qodana.yml` | The organisation's other self-hosted runners (`[self-hosted, Linux, X64]`), the ones with Docker. A pull request from a fork, or one whose head repository cannot be read, runs on `ubuntu-24.04` instead. |
-| `mutation.yml` (StrykerJS) | The same Docker-capable self-hosted runners, always: plain `[self-hosted, Linux, X64]`, no fork fallback. It starts only on `schedule` (Mondays) and `workflow_dispatch`, never on `pull_request` or `pull_request_target`, so a fork cannot make it run: a fork cannot start a manual run in this repository, and a schedule runs the default branch only. It is not a pull request check. |
+| `ci.yml` job `test` (PostgreSQL container) | The organisation's other self-hosted runners (`[self-hosted, Linux, X64]`), the ones with Docker. A pull request from a fork, or one whose head repository cannot be read, runs on `ubuntu-24.04` instead. |
+| `mutation.yml` (StrykerJS) | The same Docker-capable self-hosted runners, always: plain `[self-hosted, Linux, X64]`, no fork fallback. It starts only for a release (`release.yml`, a `v*` tag) and on `workflow_dispatch`, never on `pull_request` or `pull_request_target`, so a fork cannot make it run. It is not a pull request check. A release waits while no such runner is online. |
+| `qodana.yml`, `e2e.yml` (Playwright, nginx container) | GitHub-hosted `ubuntu-24.04`, always. They start for a release and on `workflow_dispatch`. A pull request only triggers `qodana.yml`, where the job is skipped. |
 | `visual.yml` (screenshot baselines) | GitHub-hosted `ubuntu-24.04`, always: no fork fallback and no self-hosted label. It starts only on `workflow_dispatch`, never on `pull_request`, and it is not a pull request check. It starts its own PostgreSQL with `scripts/ci-start-postgres.sh` (random port) and needs Docker, `psql` and `ss` from the runner image. |
 | `release.yml`, `scorecard.yml` | GitHub-hosted, always. |
 
@@ -22,11 +23,13 @@ Load of the mutation run: Stryker starts one test worker per core by default; th
 The job removes its `.stryker-tmp` sandbox at the end (the runner is persistent), and a killed job can leave
 it behind. It needs no database and no port (PGlite only), and nothing beyond the tools in the table below.
 
-Why those three stay hosted:
+Why these stay hosted:
 
 - **Visual regression.** The screenshot baselines are only valid on the platform that made them (the dashboard uses
   system fonts), so they are made and checked on one fixed runner image. The fonts of a persistent self-hosted
   host change with the host ([`quality-gates.md`](./quality-gates.md), "Visual regression").
+- **Qodana and the end-to-end jobs.** They need Docker, Chromium's system libraries need root, and a fresh VM
+  carries nothing over from an earlier job.
 - **Scorecard.** The action's README says the job that publishes results "should run on one of the Ubuntu
   hosted runners", and its API may reject results from anything else (the step then only logs a warning).
 - **Release.** The SLSA generator is a reusable workflow that picks its own runner, so it cannot move. The
@@ -50,7 +53,7 @@ risk on one condition:
   scripts and dependency lifecycle scripts (`yarn install`), `yarn.lock` and `.yarnrc.yml`, `scripts/**` and
   `infra/test/**`. If you are not sure, do not approve.
 - Workflows ask for `contents: read` only, check out with `persist-credentials: false`, and pull requests
-  from forks never receive secrets (Qodana is skipped without its token).
+  from forks never receive secrets.
 - A compromised runner reaches the other jobs on that host, with their secrets. That is the residual risk.
   The way to remove it is a runner that only this repository can use: a repository-level ephemeral runner on
   its own VM with its own label, and `allows_public_repositories` switched off on the `Default` group.
@@ -59,7 +62,7 @@ risk on one condition:
 
 | Tool | Used by |
 |---|---|
-| Docker (the runner user can reach the daemon) | the test job's PostgreSQL container (`scripts/ci-start-postgres.sh`), Qodana |
+| Docker (the runner user can reach the daemon) | the test job's PostgreSQL container (`scripts/ci-start-postgres.sh`) |
 | `git` | every checkout |
 | `curl`, `tar`, `sha256sum` | the Trivy install in `security-scan.yml` |
 | `python3` and `python3-venv` | Semgrep (`python3 -m venv`) |
@@ -82,8 +85,8 @@ deleted afterwards. Repeat that when a runner is added or rebuilt.
 
 ## Cache retention
 
-GitHub evicts an Actions cache entry that was not used for 7 days (the default), and the weekly `mutation.yml`
-schedule restores its incremental file about every 7 days. A missed week would cost a 41 minute cold run, so the
+GitHub evicts an Actions cache entry that was not used for 7 days (the default), and `mutation.yml` restores its
+incremental file only when it runs: for a release or by hand. A lost file costs a 41 minute cold run, so the
 retention is 30 days. It is a setting, not a workflow file, and it is capped by the organisation's value, so both
 are set (Settings, Actions, General, "Cache" at the organisation and at the repository):
 
