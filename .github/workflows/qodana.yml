@@ -4,9 +4,9 @@ name: Qodana
 # analysis layer next to ESLint, Semgrep, Trivy and CodeQL. Configuration: qodana.yaml. What it does, what
 # it sends to Qodana Cloud and how to update the pins: docs/security-scanning.md ("Qodana").
 #
-# It runs for a release only (docs/decisions.md D12): release.yml calls this workflow on the tagged commit and
-# builds nothing unless it passes. It has no other trigger: no pull request, push, schedule or manual run
-# scans, and there is no local run.
+# It runs for a release (docs/decisions.md D12): release.yml calls this workflow on the tagged commit and
+# builds nothing unless it passes. `workflow_dispatch` runs it by hand, on main. No pull request, push or
+# schedule scans, and there is no local run.
 #
 # The scan needs the repository secret QODANA_TOKEN (a Qodana Cloud project token) and FAILS without it: a
 # release must never pass on a scan that did not run. The Qodana CLI sends the token to Qodana Cloud (to check
@@ -18,6 +18,7 @@ on:
     secrets:
       QODANA_TOKEN:
         required: true
+  workflow_dispatch:
 
 # Qodana needs nothing but to read the repository: it analyses the files in the workspace, calls Qodana Cloud
 # with the QODANA_TOKEN, and writes its result to the job summary. The permissions the action's README asks

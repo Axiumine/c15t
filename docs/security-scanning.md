@@ -90,7 +90,8 @@ based inspections, duplicated code, framework checks).
 - **For a release:** [`release.yml`](../.github/workflows/release.yml) calls
   [`qodana.yml`](../.github/workflows/qodana.yml) on the tagged commit and builds nothing unless the scan
   passes ([decisions.md D12](./decisions.md)). The whole tree is scanned.
-- **Nowhere else.** No pull request, push, schedule or manual run scans, and there is no local run. A ruleset
+- **By hand:** *Actions, Qodana, Run workflow*, on `main`.
+- **Nowhere else.** No pull request, push or schedule scans, and there is no local run. A ruleset
   on `main` must not require a check named `Qodana`: nothing reports it on a pull request.
 
 ### What it needs
@@ -163,7 +164,8 @@ The job summary has the result, the log lists every finding (`--print-problems`)
 Cloud. When a release fails here, first check that the scan was sound: look for `qodana bootstrap:` in the log
 (the install or typecheck failed), for a mass of "unresolved" problems (the dependencies were not resolved),
 and for findings in paths that `exclude` should have removed. Then fix what is right and suppress what is
-wrong (below), and release the next patch version.
+wrong (below), and release the next patch version. To see the result before a tag, start the workflow by hand
+on `main`.
 
 ### Suppress a finding
 
@@ -305,6 +307,6 @@ docker buildx imagetools inspect jetbrains/qodana-js:<major.minor>      # the "D
 Put the SHA and its `# vX.Y.Z` comment on the `uses:` line of the Qodana step, the CLI version and SHA-256 in the
 `env:` of "Install the Qodana CLI", and the tag and digest in the `image:`
 line of `qodana.yaml` (also the comment that names the tag). Run `qodana pull` in a directory that holds
-`qodana.yaml` (it pulls the digest and fails if it does not exist) and `actionlint` on the workflow. The workflow
-has no manual trigger, so a new pin first runs at the next release: read that result. The image tag is moved by JetBrains when it
+`qodana.yaml` (it pulls the digest and fails if it does not exist) and `actionlint` on the workflow. No pull
+request runs the scan, so after the merge start the workflow by hand on `main` and read the result. The image tag is moved by JetBrains when it
 ships a fix, so look at the digest again about every quarter, as for the PostgreSQL image.

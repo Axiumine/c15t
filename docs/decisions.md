@@ -140,7 +140,7 @@ Decided by the owner on 2026-12-22: "Remove qodana from c15t !! C15t must cal qo
 | Pull request and `main`, in CI | the same, the build and the reproducible build, the unit and integration tests with 100% coverage, CodeQL; dependency review and DCO on a pull request only; Scorecard on `main` only |
 | A `v*` tag, in CI (`release.yml`) | the checks and tests again, Semgrep and Trivy, Qodana, mutation testing, the Playwright suite and the nginx container test. Nothing is built, signed or published unless all pass |
 
-- **Qodana runs only in CI, and only for a release.** It has no pull-request, push, schedule or manual trigger. `yarn qodana`, `scripts/qodana.sh` and the Infisical reader that only it used (`scripts/infisical-secret.mjs`, `@infisical/sdk`) are removed. A release fails, and does not skip, when the `QODANA_TOKEN` secret is missing.
+- **Qodana runs only in CI:** for a release, or by hand on `main` (`workflow_dispatch`). It has no pull-request, push or schedule trigger. `yarn qodana`, `scripts/qodana.sh` and the Infisical reader that only it used (`scripts/infisical-secret.mjs`, `@infisical/sdk`) are removed. A release fails, and does not skip, when the `QODANA_TOKEN` secret is missing.
 - **No weekly or per-push run** of Qodana or mutation testing. The weekly runs of the security scan, CodeQL and Scorecard stay: they are cheap.
 - **No check is removed and no threshold changes:** checks move.
 - The ruleset "main: merge only with green CI" required a check named `Qodana`. No pull request reports it now, so the owner removes it from the ruleset: a required check that nothing reports blocks every merge. It was not kept as an always-skipped job, which would show a pass for a scan that never ran.
