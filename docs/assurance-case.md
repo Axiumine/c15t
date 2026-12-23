@@ -39,13 +39,15 @@ Line numbers are left out on purpose, because they go stale.
 
 - A test without a tag runs in the CI job `Test (PostgreSQL 19, coverage)` of
   [`ci.yml`](../.github/workflows/ci.yml) (`yarn test`, against a real PostgreSQL server).
-- A test tagged **[manual]** is run by a maintainer. At the time of writing, CI does not run the
-  Playwright suite in [`e2e/`](../e2e) (`yarn test:e2e`, see [`e2e.md`](./e2e.md)) or
-  [`infra/test/nginx-snippet.test.sh`](../infra/test/nginx-snippet.test.sh), which needs Docker.
-  CI does run two other infra scripts, in the step `Test the infra scripts` of the `verify` job:
-  [`infra/test/uninstall.test.sh`](../infra/test/uninstall.test.sh) and
-  [`infra/test/update-cloudflare-ips.test.sh`](../infra/test/update-cloudflare-ips.test.sh). The second one
-  is cited in 4.3.
+- A test tagged **[manual]** does not run on a pull request. The Playwright suite in [`e2e/`](../e2e)
+  (`yarn test:e2e`, see [`e2e.md`](./e2e.md)) and
+  [`infra/test/nginx-snippet.test.sh`](../infra/test/nginx-snippet.test.sh), which needs Docker, run in CI for a
+  release ([`e2e.yml`](../.github/workflows/e2e.yml)) and when a maintainer runs them.
+  CI runs the other infra scripts on every pull request that changes more than documentation, in the step
+  `Test the infra scripts` of the `verify` job:
+  [`uninstall.test.sh`](../infra/test/uninstall.test.sh), [`openrc.test.sh`](../infra/test/openrc.test.sh),
+  [`freebsd.test.sh`](../infra/test/freebsd.test.sh) and
+  [`update-cloudflare-ips.test.sh`](../infra/test/update-cloudflare-ips.test.sh). The last one is cited in 4.3.
 - Where there is no test, or the test is weaker than the claim, the text says so. All of these are
   collected in [Known gaps](#known-gaps).
 
@@ -583,11 +585,10 @@ which has the operator advice.
 These are claims or checks that are missing, weaker than they sound, or not run automatically. We list
 them so the case does not read stronger than the evidence.
 
-1. **The Playwright suite and the Docker-based nginx test are not run by CI.** At the time of writing,
-   `ci.yml` runs typecheck, lint, the SPDX check, the build, `yarn test`, and in the `verify` job the scripts
-   `infra/test/uninstall.test.sh` and `infra/test/update-cloudflare-ips.test.sh`. `e2e/` and
-   `infra/test/nginx-snippet.test.sh` are run by hand. Everything tagged **[manual]** above depends on that:
-   the CSP assertions, the nginx header and path-traversal behaviour, and the end-to-end tenant checks.
+1. **The Playwright suite and the Docker-based nginx test run only for a release**, not for a pull request
+   (`e2e.yml`, [decisions.md D12](./decisions.md)). Everything tagged **[manual]** above depends on that: the CSP
+   assertions, the nginx header and path-traversal behaviour, and the end-to-end tenant checks. A change that
+   breaks one can sit on `main` until the next release.
 2. **No concurrency test** for the advisory lock in `lockUserAdministration` or the `FOR UPDATE` on a site
    update. The sequential last-admin test passes, but a race is not exercised.
 3. **No test for an unknown role string** being refused in `readSession` (`session.ts`).

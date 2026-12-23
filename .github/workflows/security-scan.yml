@@ -11,6 +11,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # release.yml runs both scans on the tagged commit: advisories change without a commit.
+  workflow_call:
   schedule:
     # Mondays 06:41 UTC. New rules and new advisories land without a commit, hence the schedule.
     - cron: "41 6 * * 1"

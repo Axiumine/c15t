@@ -1,21 +1,20 @@
 name: Mutation testing
 
-# Weekly and on demand only. It is deliberately NOT a pull-request check: a run takes tens of minutes
-# and its score moves slowly. The score gate (`thresholds.break` in stryker.config.mjs) fails this
-# workflow when the score drops, which shows up in the Actions tab and in the notification mails.
-# It runs on the self-hosted runners (docs/ci-runners.md). Only `schedule` and `workflow_dispatch`
-# trigger it, never a pull request, so code from a fork can never reach those runners.
+# At a release and on demand only (docs/decisions.md D12). It is deliberately NOT a pull-request check: a
+# cold run takes about 40 minutes and its score moves slowly. release.yml calls this workflow on the tagged
+# commit and builds nothing unless the score gate (`thresholds.break` in stryker.config.mjs) holds.
+# It runs on the self-hosted runners (docs/ci-runners.md). Only a `v*` tag (through release.yml) and
+# `workflow_dispatch` reach it, never a pull request, so code from a fork can never reach those runners.
 # What it measures and how to read the report: docs/quality-gates.md.
 on:
-  schedule:
-    - cron: "17 3 * * 1" # Mondays, 03:17 UTC
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: mutation
+  group: mutation-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -40,8 +39,9 @@ jobs:
         uses: ./.github/actions/setup
 
       # The incremental file holds the result of every mutant. With it, a run only re-tests the
-      # mutants whose code or tests changed since the last run, so the weekly run is much shorter
-      # than the first one. The newest cache wins (restore-keys); a miss only makes the run slower.
+      # mutants whose code or tests changed since the last run, so it is much shorter than a cold
+      # one. The newest cache wins (restore-keys); a miss only makes the run slower. A run on a tag
+      # reads the caches of main (a manual run on main refreshes them), not those of another tag.
       - name: Restore the incremental file
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

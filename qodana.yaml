@@ -1,14 +1,11 @@
 # JetBrains Qodana configuration (docs/quality-gates.md, docs/security-scanning.md "Qodana").
-# Read by .github/workflows/qodana.yml (JetBrains/qodana-action) and by `yarn qodana` (scripts/qodana.sh).
+# Read by .github/workflows/qodana.yml (JetBrains/qodana-action), which runs it at a release (docs/decisions.md D12).
 #
 # Qodana runs the JetBrains IDE inspections (WebStorm) without an IDE. It is an extra layer next to
 # Biome, ESLint, knip, Semgrep, Trivy and CodeQL, not a replacement for any of them. It needs a paid
 # license: the QODANA_TOKEN environment variable carries a Qodana Cloud project token, which is also how
 # the report reaches Qodana Cloud. Never put a token in this file. The whole file is included in the
 # report that is sent to Qodana Cloud, so nothing in it may be sensitive.
-#
-# STATE: nobody has run this configuration with a token yet. Its first real result is unknown, and so is
-# whether every key below behaves as written (see "Before you trust it" in docs/security-scanning.md).
 version: "1.0"
 
 # The linter is the Docker image jetbrains/qodana-js (Ultimate and Ultimate Plus licenses). The tags of that
@@ -68,14 +65,10 @@ bootstrap: |
   corepack yarn install --immutable
   corepack yarn typecheck || echo "qodana bootstrap: yarn typecheck failed; types of the workspaces may be unresolved" >&2
 
-# Quality gate: the run ends with exit code 255 (the action marks the job failed) when the number of problems
-# is above `any`. The first result could not be measured when this was written, so 500 is a ceiling, not a
-# target: high enough that a first run is unlikely to fail on volume alone, low enough to catch a broken
-# bootstrap (then every import is unresolved and the count is in the thousands). After the first real run:
-# read the report, fix or suppress what is wrong, and set `any` to the count you accept (a number you can lower
-# later, one fix at a time). A per-severity gate (`critical`, `high`, ...) can sit next to it.
-# Pull requests are analysed on the changed files only (pr-mode in the workflow), so a ceiling like this is
-# aimed at the runs that scan the whole tree: pushes to main, the weekly run and manual runs.
+# Quality gate: the run ends with exit code 255 (the action marks the job failed, and a release stops) when the
+# number of problems is above `any`. 500 was set before the first run, as a ceiling and not a target: low enough
+# to catch a broken bootstrap (then every import is unresolved and the count is in the thousands). Lower it as
+# findings are fixed. A per-severity gate (`critical`, `high`, ...) can sit next to it.
 failureConditions:
   severityThresholds:
     any: 500

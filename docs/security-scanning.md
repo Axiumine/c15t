@@ -14,8 +14,8 @@ status checks yet; the repository owner decides when they become one. Neither ne
 login, and neither sends anything from this repository anywhere.
 
 A third analyser, [Qodana](#qodana), is different in kind: it needs a paid license and a repository secret
-(`QODANA_TOKEN`) and it sends its report to Qodana Cloud. It is therefore optional and advisory, and its job is
-skipped, not failed, when the secret is missing. It has its own section below.
+(`QODANA_TOKEN`), it sends its report to Qodana Cloud and it runs only in CI, for a release. It has its own
+section below. Semgrep and Trivy also run again on the tagged commit of a release.
 
 ## Semgrep
 
@@ -45,11 +45,10 @@ const password = 'throwaway-test-password';
 ```
 
 A suppression without a reason, and a reason such as "false positive", do not pass review. Never suppress a
-rule for a whole directory or with a `.semgrepignore` entry to make the scan green. Today there are fourteen
-suppressions: ten made-up values in test files, two regular expressions in `scripts/add-spdx-headers.mjs`
+rule for a whole directory or with a `.semgrepignore` entry to make the scan green. Today there are eight
+suppressions: six made-up values in test files, and two regular expressions in `scripts/add-spdx-headers.mjs`
 that are built from `.gitignore` and `REUSE.toml` (maintainer-controlled files), matched against repository
-paths, and two in `scripts/infisical-secret.mjs` (the name `QODANA_TOKEN`, and the call that removes the client
-secret from an error message). `semgrep --disable-nosem` lists them.
+paths. `semgrep --disable-nosem` lists them.
 
 ## Trivy
 
@@ -84,52 +83,23 @@ when `node-gyp` 13.2.0 (the macOS-only `fsevents` pulls it into `yarn.lock`) mov
 [Qodana](https://www.jetbrains.com/help/qodana/) runs the JetBrains IDE inspections (WebStorm, through the
 `jetbrains/qodana-js` linter, Ultimate or Ultimate Plus license) without an IDE. It is an extra layer next to
 Biome, ESLint, Semgrep, Trivy and CodeQL. It complements them more than it repeats them (type and data-flow
-based inspections, duplicated code, framework checks), and it is **advisory**: nothing in the repository
-depends on it passing.
-
-**Status: never run with a token.** Nobody has scanned this repository with Qodana yet, so its first result is
-unknown: how many problems, which ones, how long a run takes, and whether every setting below behaves as
-written. What was checked without a token: the workflow with `actionlint`, `qodana.yaml` against the
-SchemaStore schema and the key list of the Qodana CLI, the inputs of the action against its `action.yaml` at
-the pinned commit, the image digest and the CLI checksum against Docker Hub and the GitHub release, the
-`bootstrap` commands in the real linter image (Node 22, as a non-root user, a clean copy of the tree), and the
-guards of `scripts/qodana.sh` with a stand-in CLI. The quality gate is a ceiling for that reason, not a
-target. "The first run" below says what the maintainer does next.
+based inspections, duplicated code, framework checks).
 
 ### Where it runs
 
-- **Workflow** [`qodana.yml`](../.github/workflows/qodana.yml): every push to `main`, every pull request,
-  Tuesdays 05:13 UTC, and by hand (*Actions, Qodana, Run workflow*). Pull requests are analysed on the changed
-  files only (`pr-mode`); every other event scans the whole tree.
-- **Locally:** `yarn qodana` (`scripts/qodana.sh`), see "Run it locally".
-- **Not a required status check**, and it should not become one: without the secret the job ends green with a
-  notice "skipped: no QODANA_TOKEN" (the normal case for pull requests from forks and from Dependabot, which
-  get no secrets), and a skipped scan cannot prove that a change was scanned. It is not in the pre-push hook
-  either: a run takes minutes, needs Docker and pulls a 1.2 GB image, and a hook that needs a token would
-  fail for everyone without one.
+- **For a release:** [`release.yml`](../.github/workflows/release.yml) calls
+  [`qodana.yml`](../.github/workflows/qodana.yml) on the tagged commit and builds nothing unless the scan
+  passes ([decisions.md D12](./decisions.md)). The whole tree is scanned.
+- **By hand:** *Actions, Qodana, Run workflow*, on `main`.
+- **Nowhere else.** No pull request, push or schedule scans, and there is no local run. A ruleset
+  on `main` must not require a check named `Qodana`: nothing reports it on a pull request.
 
 ### What it needs
 
 - A Qodana license (Ultimate or Ultimate Plus) and a **project token** from Qodana Cloud (create a project
   there and copy its token). The JS linter does not start without a valid token.
-- In GitHub: a repository secret named `QODANA_TOKEN` (*Settings, Secrets and variables, Actions*).
-- On a developer machine: `QODANA_TOKEN=...` in the dotenv file that Yarn loads (`env.example` has the line),
-  Docker, and the Qodana CLI.
-- Or, on a developer machine, the token kept in [Infisical](https://infisical.com) instead of the dotenv file. When
-  `QODANA_TOKEN` is empty and `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` and `INFISICAL_PROJECT_ID` are set
-  (`env.example`; optional `INFISICAL_ENVIRONMENT`, default `prod`, `INFISICAL_SECRET_PATH`, default `/`, and
-  `INFISICAL_SITE_URL` for a self-hosted server), `scripts/qodana.sh` runs `scripts/infisical-secret.mjs`, which logs
-  in with that Universal Auth machine identity through `@infisical/sdk` and reads the secret `QODANA_TOKEN`. The
-  machine identity needs read access to that one secret and nothing else. A token in the environment always wins, and
-  the script is only started when the Infisical settings are there. It prints the value to the shell variable of
-  `qodana.sh` only: never to the terminal, to a log or to a command line. CI is unchanged: the workflow reads the
-  repository secret.
-  `@infisical/sdk` 5.3.1 asks for `zod` ^3, whose last release (3.25.76) has the advisory GHSA-mrhx-c7xc-m3w5 (a fix
-  exists only in 4.6.6). The root `package.json` therefore forces `zod` 4.6.7 for the SDK (`resolutions`,
-  `@infisical/sdk/zod`). The SDK uses a small part of the zod API (`object`, `string`, `literal`, `number`,
-  `discriminatedUnion`, `nativeEnum`, `array`, `union`, `refine`, `parse`), and a run of `scripts/infisical-secret.mjs`
-  against a local stand-in server (login, then the secret) worked with zod 4. Remove the entry when the SDK
-  accepts zod 4 in its own `dependencies`.
+- In GitHub: a repository secret named `QODANA_TOKEN` (*Settings, Secrets and variables, Actions*). Without
+  it the job fails, so a release never passes on a scan that did not run.
 
 **One scan and one token for the whole repository.** consent-api, dashboard-api, dashboard-web and the
 packages are all TypeScript, so one linter (`qodana-js`) covers them and one Qodana Cloud project holds the
@@ -144,8 +114,7 @@ in 2025.x). See <https://www.jetbrains.com/help/qodana/2026.2/monorepo-project.h
 - **To Qodana Cloud:** the token (license check; the report is attached to the project the token belongs to)
   and the report: the problems with their locations, messages and the code around them, the revision and
   branch of the run, and `qodana.yaml` with its comments (nothing in it may be sensitive). The repository is
-  public, so its code is not a secret; a local run goes to the same Cloud project as CI unless you use a
-  token of another project.
+  public, so its code is not a secret.
 - **Downloads:** the linter image from Docker Hub, the CLI from a GitHub release, Yarn (through Corepack) and
   the dependencies from the npm registry (the `bootstrap`).
 - **Not published:** no GitHub artifact (the logs and the report are not checked for the token, and artifacts of
@@ -173,63 +142,30 @@ in 2025.x). See <https://www.jetbrains.com/help/qodana/2026.2/monorepo-project.h
   workspaces import each other through). Without them every import is "unresolved" and the result is noise.
   A failing typecheck is logged and does not stop the scan.
 - **Quality gate:** `failureConditions.severityThresholds.any: 500` (the older `failThreshold` key does the same
-  and is marked deprecated in the schema). A run above it exits with 255 and the job fails. 500 is high enough
-  that a first run is unlikely to fail on volume, and low enough to catch a broken bootstrap, where every import
-  is unresolved and the count is in the thousands. It is meant to be replaced, see below.
+  and is marked deprecated in the schema). A run above it exits with 255, the job fails and the release stops.
+  500 was set before the first run: low enough to catch a broken bootstrap, where every import is unresolved
+  and the count is in the thousands. Lower it as findings are fixed.
 - **Workflow permissions:** `contents: read` only. `pull-requests: write` would let the action comment on the
   pull request, `checks: write` would let it create a check run with annotations, `contents: write` is for
   `push-fixes`; all three are off, and the action's attempts to add a reaction to the pull request are
   refused harmlessly.
-- **No cache** (`use-caches: false`), as in every other workflow: slower, and no run reads state that another
-  wrote. A step before the scan removes `RUNNER_TEMP/qodana` (the action's results and cache directories) to
-  make that true on a self-hosted runner that keeps the temp directory between jobs. Without it a JetBrains
-  Runtime directory left by an earlier job made every scan fail within seconds with `failed to compute Qodana
-  JBR path: failed to find java executable at expected location: /data/cache/qodana-jbr/...`.
+- **A GitHub-hosted runner and no cache** (`use-caches: false`): every scan starts from an empty VM. On some
+  self-hosted runners the scan stopped with `mkdir /data/results/log: permission denied`, and one that kept
+  its temp directory failed with `failed to compute Qodana JBR path`.
 - **The CLI is verified before it runs.** The workflow downloads the Qodana CLI 2026.2.2 archive and checks its
   SHA-256 in a step of its own, then tells the action to use that binary (`use-installed-cli`). The action can
   download the CLI itself with the same checksum, but in its code (`scan/src/utils.ts`, `installCli`) a
   mismatch only marks the step failed and the binary still runs, with the token in its environment. The
   release is not immutable, so its assets could be replaced.
 
-### Run it locally
+### Read a result
 
-`yarn qodana` needs the CLI on `PATH`. Install the version CI uses (Linux, x86-64; the archive name and checksum of
-other platforms are in `common/cli.json` of the pinned action) outside the repository:
-
-```bash
-curl -fsSLO https://github.com/JetBrains/qodana-cli/releases/download/v2026.2.2/qodana_linux_x86_64.tar.gz
-echo "b1fc01fb5825f4c6382f9cedcfe97d4a8eeaaddc9f5384a3b5870ca63e231c6f  qodana_linux_x86_64.tar.gz" \
-  | sha256sum --check --strict -
-mkdir -p ~/.local/bin && tar -xzf qodana_linux_x86_64.tar.gz -C ~/.local/bin qodana
-
-yarn qodana                  # scans, writes .qodana/results (git-ignored)
-yarn qodana --show-report    # the same, then serves the HTML report on a local port
-```
-
-The script stops with a message and exit status 1 when `QODANA_TOKEN` is empty (and Infisical cannot give it), Docker
-is not running or the CLI is missing. It scans a **copy** of the files git knows about (tracked, plus untracked files that are not
-ignored; your uncommitted changes are in it), as `scripts/trivy.sh` does: the linter container installs the
-dependencies in that copy and reads every file it can see, so your dotenv file and your `node_modules` stay out of
-it. The exit status is the CLI's: 0, 255 for the quality gate, anything else is an error. The first run pulls
-the image (1.2 GB) and installs the dependencies, so it takes a while.
-
-### The first run (what the maintainer does)
-
-1. Add the repository secret `QODANA_TOKEN` and, for local runs, the line in your dotenv file.
-2. Start the workflow by hand (*Actions, Qodana, Run workflow*) on `main`, or run `yarn qodana`.
-3. Read the result before you trust it: the job summary, the log (`--print-problems` lists every finding), and
-   the report in Qodana Cloud. First check that the scan was sound. Look for `qodana bootstrap:` in the log
-   (the install or typecheck failed), for a mass of "unresolved" problems (the dependencies were not
-   resolved), and for findings in paths that `exclude` should have removed (a glob that Qodana does not
-   understand). Also check that WebStorm 2026.2 handles TypeScript 6.0.3, which this repository pins.
-4. Then go through the findings: fix what is right, suppress what is wrong (below), and note what you disagree
-   with. A profile that is too noisy is changed in `qodana.yaml`, not ignored.
-5. Set the gate to what you accept: replace `any: 500` by the count that remains (or by per-severity limits,
-   `critical`, `high`, ...), lower it when you fix things, and consider a baseline (`--baseline`, a SARIF
-   file of the accepted problems) so that only new problems count. Remove `--print-problems` from the workflow
-   once the findings are under control.
-6. Only then decide whether Qodana should be a required check. The skipped-is-green property above is the
-   reason not to.
+The job summary has the result, the log lists every finding (`--print-problems`), and the report is in Qodana
+Cloud. When a release fails here, first check that the scan was sound: look for `qodana bootstrap:` in the log
+(the install or typecheck failed), for a mass of "unresolved" problems (the dependencies were not resolved),
+and for findings in paths that `exclude` should have removed. Then fix what is right and suppress what is
+wrong (below), and release the next patch version. To see the result before a tag, start the workflow by hand
+on `main`.
 
 ### Suppress a finding
 
@@ -348,8 +284,8 @@ Put the version and SHA-256 in the `env:` of the "Install Trivy" step and in the
 read the release notes and the advisories of `aquasecurity/trivy`, and run `yarn trivy`.
 
 **Qodana.** Three pins move together, and Dependabot updates none of them on its own (it is told to leave
-`JetBrains/qodana-action` alone in `.github/dependabot.yml`: the Qodana job is skipped for its pull requests,
-because they have no secret, so a bump of the action alone would merge untested). Choose an action release at
+`JetBrains/qodana-action` alone in `.github/dependabot.yml`: no pull request runs the Qodana job,
+so a bump of the action alone would merge untested). Choose an action release at
 least seven days old, then:
 
 ```bash
@@ -369,8 +305,8 @@ docker buildx imagetools inspect jetbrains/qodana-js:<major.minor>      # the "D
 ```
 
 Put the SHA and its `# vX.Y.Z` comment on the `uses:` line of the Qodana step, the CLI version and SHA-256 in the
-`env:` of "Install the Qodana CLI" (and in the local-install block above), and the tag and digest in the `image:`
+`env:` of "Install the Qodana CLI", and the tag and digest in the `image:`
 line of `qodana.yaml` (also the comment that names the tag). Run `qodana pull` in a directory that holds
-`qodana.yaml` (it pulls the digest and fails if it does not exist), `actionlint` on the workflow, then start the
-workflow by hand and read the result before the change is merged. The image tag is moved by JetBrains when it
+`qodana.yaml` (it pulls the digest and fails if it does not exist) and `actionlint` on the workflow. No pull
+request runs the scan, so after the merge start the workflow by hand on `main` and read the result. The image tag is moved by JetBrains when it
 ships a fix, so look at the digest again about every quarter, as for the PostgreSQL image.

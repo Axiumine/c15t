@@ -128,3 +128,21 @@
   - The pool is created at import time with `dotenv.config()` and a single host and credential set. That rules out separate primary and replica pools, and it offers no `ssl`, keepalive, timeout or lifetime options, which D9 needs.
   - The package targets Koa + GraphQL + MongoDB/Redis. The dashboard is Hono + Better Auth on Postgres.
 - Revisit this when the package offers a `createPgPool(options)` factory that passes options through to `pg.Pool`, has no `process.exit` and does no env loading at import time. Even then, `pg` lacks `target_session_attrs` (D9).
+
+## D12. Git hooks are light, and the heavy checks run at a release tag
+
+Decided by the owner on 2026-12-22: "Remove qodana from c15t !! C15t must cal qodana only from CI ! easy/light checks on pr3 commit and pre push, all heavy CI in releasimg a release with a v tag". It follows qPanel's ADR-068.
+
+| When | What runs |
+|---|---|
+| `pre-commit` | secret guard, format and lint of what is staged (and the SPDX header and size cap checks) |
+| `pre-push` | types, the static analysers, Semgrep and Trivy. No test |
+| Pull request and `main`, in CI | the same, the build and the reproducible build, the unit and integration tests with 100% coverage, CodeQL; dependency review and DCO on a pull request only; Scorecard on `main` only |
+| A `v*` tag, in CI (`release.yml`) | the checks and tests again, Semgrep and Trivy, Qodana, mutation testing, the Playwright suite and the nginx container test. Nothing is built, signed or published unless all pass |
+
+- **Qodana runs only in CI:** for a release, or by hand on `main` (`workflow_dispatch`). It has no pull-request, push or schedule trigger. `yarn qodana`, `scripts/qodana.sh` and the Infisical reader that only it used (`scripts/infisical-secret.mjs`, `@infisical/sdk`) are removed. A release fails, and does not skip, when the `QODANA_TOKEN` secret is missing.
+- **No weekly or per-push run** of Qodana or mutation testing. The weekly runs of the security scan, CodeQL and Scorecard stay: they are cheap.
+- **No check is removed and no threshold changes:** checks move.
+- The ruleset "main: merge only with green CI" required a check named `Qodana`. No pull request reports it now, so the owner removes it from the ruleset: a required check that nothing reports blocks every merge. It was not kept as an always-skipped job, which would show a pass for a scan that never ran.
+
+**Why:** a push paid for the whole test run on the developer machine and then again in CI. **Consequences:** `main` can hold a surviving mutant, a Qodana finding or a broken end-to-end flow until a release. A release that finds one publishes nothing and costs a version number, because a `v*` tag cannot be moved: fix on `main` and tag the next patch version. Whoever changes the dashboard, the nginx snippets or the mutated code should run `yarn test:e2e`, `infra/test/nginx-snippet.test.sh` or `yarn mutation` first.

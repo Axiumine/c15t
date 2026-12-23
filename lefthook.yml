@@ -2,25 +2,27 @@
 # Copyright (C) 2026 Axiumine
 #
 # Git hooks (lefthook). Installed by `yarn install` (root postinstall -> scripts/git-hooks.mjs install);
-# docs/quality-gates.md has the pipeline and the reasons. CI runs the same checks and is the authority:
-# a hook is a fast local warning, never the only gate.
+# docs/quality-gates.md has the pipeline and the reasons. CI is the authority: a hook is a fast local
+# warning. Only the secret guard and shellcheck exist in the hooks alone. The hooks are light on purpose (docs/decisions.md D12): no test, coverage,
+# mutation or end-to-end run here. Tests run on every pull request, the heavy checks at a v* release tag.
 #
-#   pre-commit   what a staged change can break, in seconds: formatting and Biome rules, SPDX headers, size
-#                caps. Runs in parallel.
+#   pre-commit   what is staged: the secret guard, formatting and Biome rules, shell lint; plus the SPDX
+#                header and size cap checks, which take a second. Runs in parallel.
 #   commit-msg   the DCO sign-off (CONTRIBUTING.md), before the commit exists.
-#   pre-push     everything CI runs on a pull request, in dependency order: typecheck first (ESLint's
-#                type-aware rules read the declarations that `tsc -b` writes), then the static analysers in
-#                parallel, then the tests with the 100% coverage gate, then the security scans.
+#   pre-push     the types and the static checks, under a minute: typecheck first (ESLint's type-aware rules
+#                read the declarations that `tsc -b` writes), then the analysers and scanners in parallel.
 #   post-merge,  a reminder when yarn.lock changed.
 #   post-checkout
 #
-# Skip once: `LEFTHOOK=0 git push`, `LEFTHOOK_EXCLUDE=tests git push` (a job name) or `git push --no-verify`.
+# Skip once: `LEFTHOOK=0 git push`, `LEFTHOOK_EXCLUDE=eslint git push` (a job name) or `git push --no-verify`.
 # Skipped hooks do not skip CI.
 min_version: 2.0.0
 
 pre-commit:
   parallel: true
   jobs:
+    - name: secrets
+      run: node scripts/git-hooks.mjs secrets
     - name: biome
       glob: "*.{ts,tsx,js,mjs,cjs,json,jsonc,css}"
       run: yarn biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
@@ -45,7 +47,7 @@ pre-push:
   jobs:
     - name: typecheck
       run: yarn typecheck
-    - name: static-analysis
+    - name: static-checks
       group:
         parallel: true
         jobs:
@@ -63,14 +65,6 @@ pre-push:
             run: yarn code-caps
           - name: spdx
             run: yarn spdx:check
-    - name: tests
-      run: yarn test:coverage
-    - name: scripts-tests
-      run: yarn test:scripts-coverage
-    - name: security-scans
-      group:
-        parallel: true
-        jobs:
           # Both skip with a message when the tool is not installed locally (never in CI).
           - name: semgrep
             run: yarn semgrep

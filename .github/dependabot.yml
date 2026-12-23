@@ -11,8 +11,8 @@ updates:
   # action needs its own directory entry. Keeps the commit SHAs and their "# vX.Y.Z" comments
   # current, and the tag of the SLSA generator reusable workflow in release.yml.
   # Not covered, because Dependabot cannot update them: the digest of the PostgreSQL image
-  # (`PG_IMAGE`) in ci.yml and visual.yml (bumped by hand, see the comment in ci.yml) and the floating test-only
-  # `nginx:stable-alpine` tag in infra/test/compose.yaml (see docs/dependency-policy.md).
+  # (`PG_IMAGE`) in ci.yml, visual.yml and e2e.yml (bumped by hand, see the comment in ci.yml) and the digest of the
+  # test-only nginx image in infra/test/compose.yaml (see docs/dependency-policy.md).
   # Left out on purpose: JetBrains/qodana-action (see the ignore list below).
   - package-ecosystem: github-actions
     directories:
@@ -28,8 +28,8 @@ updates:
       default-days: 7
     ignore:
       # Qodana moves together with the checksum of the Qodana CLI in qodana.yml and the digest of the linter
-      # image in qodana.yaml, by hand (docs/security-scanning.md, "Update the pins"). The Qodana job is
-      # skipped for Dependabot pull requests (they have no secret), so a bump of the action alone would
+      # image in qodana.yaml, by hand (docs/security-scanning.md, "Update the pins"). No pull request
+      # runs the Qodana job (it runs at a release), so a bump of the action alone would
       # merge untested. Dependabot security alerts for it are not affected by this list.
       - dependency-name: "JetBrains/qodana-action"
     groups:

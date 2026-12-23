@@ -18,6 +18,13 @@ CSP from `infra/nginx/dashboard-headers.conf` to the dashboard's HTML (`vite pre
 it fails the test on a CSP violation, an inline `<script>` or an uncaught exception on any screen the
 test visited.
 
+## In CI
+
+`.github/workflows/e2e.yml` runs `yarn test:e2e` and `infra/test/nginx-snippet.test.sh` on GitHub-hosted runners,
+for every release (`release.yml` publishes nothing unless both pass) and by hand. No pull request and no Git hook
+runs them ([decisions.md D12](./decisions.md)): run them yourself when you change the dashboard, the consent flow
+or the nginx snippets.
+
 ## Prerequisites
 
 - Node 26 and Yarn 4 (see [getting-started.md](./getting-started.md)), and `yarn install`.

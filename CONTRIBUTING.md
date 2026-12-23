@@ -38,8 +38,9 @@ corepack enable           # once per machine; Yarn 4 comes from "packageManager"
 yarn install              # the repository's .yarnrc.yml sets nodeLinker: node-modules
 ```
 
-`yarn install` also installs the Git hooks (lefthook: Biome, SPDX and size caps before a commit, the DCO sign-off
-check on the message, the full gate set before a push). They are optional and CI runs the same checks: see
+`yarn install` also installs the Git hooks (lefthook: a secret guard, Biome, SPDX and size caps before a commit,
+the DCO sign-off check on the message, types and static checks before a push). No hook runs a test: run them
+yourself. The hooks are optional and CI runs the same checks, except the secret guard and `shellcheck`: see
 [`docs/quality-gates.md`](./docs/quality-gates.md) for the order and how to skip one run. fnm and mise read
 `.nvmrc` if you want a Node version manager.
 
@@ -53,21 +54,20 @@ and do not switch to Plug'n'Play: Vite, drizzle-kit and the c15t CLI need `node_
 | `yarn lint:eslint` | ESLint, the zero-findings gate next to Biome (type-aware, security and complexity rules); run `yarn typecheck` first |
 | `yarn format` | `biome check --write .` fixes what can be fixed automatically |
 | `yarn test` | `vitest run` over every workspace |
-| `yarn test:coverage` | the same with the 100% coverage gate (what CI and the pre-push hook run) |
+| `yarn test:coverage` | the same with the 100% coverage gate (what CI runs) |
 | `yarn build` | builds every workspace to `dist/` |
 | `yarn dev` | consent-api, dashboard-api and the Vite dev server |
-| `yarn test:e2e` | Playwright end-to-end tests |
+| `yarn test:e2e` | Playwright end-to-end tests (CI runs them for a release) |
 | `yarn test:e2e:visual` | the Playwright screenshot spec only; its baselines are made by the manual `visual.yml` workflow, never on a development machine (see [`docs/quality-gates.md`](./docs/quality-gates.md#visual-regression-playwright-tohavescreenshot)) |
 | `yarn spdx` | adds the SPDX header to new source files (`yarn spdx:check` only verifies) |
 | `yarn semgrep` | Semgrep static analysis with the registry rule sets (needs `semgrep`, see [`docs/security-scanning.md`](./docs/security-scanning.md); skipped with a message when it is not installed) |
 | `yarn trivy` | Trivy scan of the lockfiles, secrets and misconfigurations (needs `trivy`, same document and same skip rule) |
-| `yarn qodana` | JetBrains Qodana (advisory; needs `QODANA_TOKEN`, Docker and the Qodana CLI, otherwise it refuses to run; see the paragraph on `yarn qodana` below) |
 | `yarn knip` | unused files, exports, types and dependencies |
 | `yarn type-coverage` | `any` and unsafe type assertions, per tsconfig project |
 | `yarn fta` | maintainability score of each source file |
 | `yarn code-caps` | size and shape caps with a ratchet baseline |
 | `yarn test:scripts-coverage` | the `node:test` suites of `scripts/check-code-caps.ts` (with `scripts/code-caps/`) and `scripts/git-hooks.mjs`, with a 100% coverage gate |
-| `yarn mutation` | StrykerJS mutation testing, incremental, no database (PGlite only); weekly in CI on the self-hosted runners, not a pull-request check or a pre-push step (see [`docs/quality-gates.md`](./docs/quality-gates.md#mutation-testing-strykerjs)) |
+| `yarn mutation` | StrykerJS mutation testing, incremental, no database (PGlite only); CI runs it for a release on the self-hosted runners, not a pull-request check or a pre-push step (see [`docs/quality-gates.md`](./docs/quality-gates.md#mutation-testing-strykerjs)) |
 
 **Run `yarn typecheck && yarn lint && yarn lint:eslint && yarn test` before you open a pull request.** ESLint and the
 four analysers below are part of the same gate: they all pass on the current code, so a failure is yours.
@@ -124,15 +124,10 @@ and commit the lowered baseline: `--update` writes the baseline only if nothing 
 otherwise. The baseline never needs to go up. Its own test, `yarn test:scripts-coverage`, uses `node:test` and
 must keep the script and `scripts/code-caps/` at 100% lines, branches and functions.
 
-**`yarn qodana`** (`scripts/qodana.sh`, `qodana.yaml`) runs the JetBrains inspections of the `jetbrains/qodana-js` linter
-on a copy of your working tree, with the same configuration as the "Qodana" workflow. It needs a Qodana license token in
-`QODANA_TOKEN` (the dotenv file that Yarn loads, or Infisical through the `INFISICAL_*` variables; `env.example` has both), a running Docker and the Qodana CLI
-(`docs/security-scanning.md`, "Qodana"), and it stops with a message when one is missing. The workflow reads the
-repository secret of the same name and is skipped, not failed, without it, so a pull request from a fork is never
-blocked by it. The results are advisory: nobody has run the first scan with a token yet, so its quality gate is a
-placeholder (500 problems) until a maintainer has read the first report and set the real one. Do not fix or
-suppress Qodana findings in an unrelated change. It is not part of the pre-push hook (minutes of Docker time and a
-token). Results go to `.qodana/` (ignored by Git) and to Qodana Cloud.
+**Qodana** (`qodana.yaml`, the JetBrains inspections) runs only in CI, for a release and when the
+"Qodana" workflow is started by hand on `main`. There is no local command. A release stops when the number of problems is above the
+gate of `qodana.yaml` or the `QODANA_TOKEN` secret is missing. Do not fix or suppress Qodana findings in an
+unrelated change. See [`docs/security-scanning.md`](./docs/security-scanning.md), "Qodana".
 
 ### Testing changes to `infra/`
 
@@ -154,7 +149,7 @@ yarn commands):
   calls: that needs a FreeBSD machine (see issue #12 for how it was tried). CI runs it too.
 - `infra/test/nginx-snippet.test.sh` checks the real nginx snippets (`c15t.conf`, the dashboard locations
   and headers) against a throwaway nginx container. It needs Docker Compose, `curl` and `ss`. The container
-  is test-only: production has no Docker.
+  is test-only: production has no Docker. CI runs it for a release, not for a pull request.
 - `infra/deploy.sh --dry-run` prints every deploy step without changing anything.
 
 ### Reproducible build
@@ -378,7 +373,8 @@ exact version pins, an AGPL-compatible license, and a maintained package. Commit
 A new GitHub Action is pinned by its full commit SHA, with a `# vX.Y.Z` comment. The only exception is the
 SLSA generator in `release.yml`, which its authors require to be referenced by tag. For that reason the
 repository setting "Require actions to be pinned to a full-length commit SHA" must stay off. Dependabot
-updates the actions, but not the digest of the PostgreSQL image in `ci.yml` and `visual.yml`: that is bumped by hand (see
+updates the actions, but not the image digests (PostgreSQL in `ci.yml`, `visual.yml` and `e2e.yml`, nginx in
+`infra/test/compose.yaml`): those are bumped by hand (see
 [`docs/dependency-policy.md`](./docs/dependency-policy.md)). The same goes for the Trivy release and the
 Semgrep lockfile used by the "Security scan" workflow ([`docs/security-scanning.md`](./docs/security-scanning.md)
 explains why Trivy is never installed through its action).
@@ -397,7 +393,11 @@ is not on `main`. If the recommended tag ruleset for `v*` is on (see
 [`docs/scorecard.md`](./docs/scorecard.md)), a pushed tag cannot be moved or deleted, so a failed release is
 fixed on `main` and released as the next patch version. Do the version bump first.
 
-The release workflow builds the assets, signs them with Sigstore, attaches provenance and an SBOM, and
+The release workflow first runs every gate on the tagged commit: the checks and tests, Semgrep and Trivy, Qodana,
+mutation testing, the Playwright suite and the nginx container test ([decisions.md D12](./docs/decisions.md)).
+If one fails, nothing is built or published. The `app1` runner and a self-hosted runner must be online.
+
+It then builds the assets, signs them with Sigstore, attaches provenance and an SBOM, and
 publishes the GitHub release. The dashboard-web tarball contains `apps/dashboard-web/dist/THIRD-PARTY-NOTICES.md`,
 which Vite generates (`build.license`); `scripts/release-package.sh` refuses to pack without it. See [`SECURITY.md`](./SECURITY.md) for how to verify them.
 

@@ -4,30 +4,30 @@
 # Quality gates
 
 What checks a change, where each one runs and in what order. Every gate is a yarn script that works the same
-on a laptop and in CI; the Git hooks are lefthook running those scripts earlier, so a failure shows up in
-seconds instead of after a push. **CI is the authority.** A hook can be skipped (see below), CI cannot. Where CI runs and what its runners need: [`ci-runners.md`](./ci-runners.md).
+on a laptop and in CI (except Qodana, which runs in CI only); the Git hooks are lefthook running the light
+ones earlier, so a failure shows up in seconds instead of after a push. Heavy checks run at a release
+([decisions.md D12](./decisions.md)). **CI is the authority.** A hook can be skipped (see below), CI cannot. Where CI runs and what its runners need: [`ci-runners.md`](./ci-runners.md).
 
 ## The pipeline, in order
 
 | Stage | Runs | What | Typical time |
 |---|---|---|---|
-| `git commit` → **pre-commit** (parallel) | on the staged change | `biome check` of the staged files, `spdx:check`, `code-caps`, `shellcheck` of staged `*.sh` (when installed) | 2 s |
+| `git commit` → **pre-commit** (parallel) | on the staged change | secret guard (`scripts/git-hooks.mjs secrets`), `biome check` of the staged files, `shellcheck` of staged `*.sh` (when installed), `spdx:check`, `code-caps` | 1 s |
 | `git commit` → **commit-msg** | on the message | DCO sign-off: a `Signed-off-by: Name <email>` line (`scripts/git-hooks.mjs commit-msg`) | instant |
-| `git push` → **pre-push** (piped: stops at the first failure) | on the whole tree | 1. `typecheck` (`tsc -b`, also writes the declarations the type-aware ESLint rules read) 2. in parallel: `lint` (Biome), `lint:eslint`, `knip`, `type-coverage`, `fta`, `code-caps`, `spdx:check` 3. `test:coverage` (Vitest, 100% statements, branches, functions and lines) 4. `test:scripts-coverage` (the `node:test` suites of `scripts/`, 100%) 5. in parallel: `semgrep`, `trivy` (skipped with a message when the tool is not installed) | 30 s warm, a few minutes cold |
+| `git push` → **pre-push** (piped: stops at the first failure) | on the whole tree | 1. `typecheck` (`tsc -b`, also writes the declarations the type-aware ESLint rules read) 2. in parallel: `lint` (Biome), `lint:eslint`, `knip`, `type-coverage`, `fta`, `code-caps`, `spdx:check`, `semgrep`, `trivy` (the last two are skipped with a message when the tool is not installed). No test | 20 s warm, 35 s with empty build and lint caches (a Trivy database download, when one is due, comes on top) |
 | `git merge`, `git checkout` → **post-merge**, **post-checkout** | after the fact | a reminder to run `yarn install` when `yarn.lock` changed | instant |
-| **Pull request** (CI) | on the merge result | the same checks as workflow jobs: *Verify* (typecheck, Biome, SPDX, build, infra script tests), *Static analysis* (ESLint, knip, type coverage, FTA, code caps, scripts coverage), *Test* (PostgreSQL 19, 100% coverage), *Reproducible build*, *Security scan* (Semgrep, Trivy), CodeQL, dependency review, DCO, and *Qodana* when the `QODANA_TOKEN` secret exists (a notice "skipped" otherwise) | 5 min, Qodana longer |
-| **Schedule** (CI) | weekly | *Security scan* again (rules and advisories change without a commit), *Qodana* (Tuesdays, same reason), OpenSSF Scorecard, *Mutation testing* (Mondays, [below](#mutation-testing-strykerjs), self-hosted runners) |  |
+| **Pull request** and `main` (CI) | on the merge result | the same checks as workflow jobs: *Verify* (typecheck, Biome, SPDX, build, infra script tests), *Static analysis* (ESLint, knip, type coverage, FTA, code caps, scripts coverage), *Test* (PostgreSQL 19, 100% coverage), *Reproducible build*, *Security scan* (Semgrep, Trivy), CodeQL, dependency review and DCO (pull requests only) | 5 min |
+| **A `v*` tag** (CI, `release.yml`) | the tagged commit, before anything is built | *Verify*, *Static analysis*, *Test*, *Reproducible build* and *Security scan* again, *Qodana*, *Mutation testing* ([below](#mutation-testing-strykerjs)), the Playwright suite and the nginx container test (`e2e.yml`). Any failure stops the release | 45 min, mostly mutation testing |
+| **Schedule** (CI) | weekly | *Security scan* and CodeQL again (rules and advisories change without a commit), OpenSSF Scorecard | |
 
-The required status checks of the `main` ruleset are listed in `docs/scorecard.md`. *Static analysis*,
-*Reproducible build* and *Security scan* run on every pull request but are not required checks until the
-maintainer adds them to the ruleset. *Qodana* is not one either and should not become one: without the secret it
-is skipped and green, which proves nothing (`docs/security-scanning.md`, "Qodana").
+The required status checks of `main` are set by two rulesets (`gh api repos/Axiumine/c15t/rulesets`). Neither
+may ask for *Qodana*: no pull request reports it (`docs/security-scanning.md`, "Qodana").
 
 ### Documentation-only pull requests
 
 A pull request whose every changed file is Markdown (anywhere) or an image under `docs/` skips the jobs that
 a documentation change cannot affect: *Verify*, *Static analysis*, *Reproducible build*, *Test*, both *Analyze*
-(CodeQL) jobs, *semgrep*, *Dependency review* and *Qodana*. It still gets *DCO sign-off*, *trivy* (it scans
+(CodeQL) jobs, *semgrep* and *Dependency review*. It still gets *DCO sign-off*, *trivy* (it scans
 documents for secrets too) and *Docs (SPDX headers)*, the only check that can fail on a new Markdown file
 (`spdx:check`: a header or a `REUSE.toml` entry).
 
@@ -57,11 +57,12 @@ documents for secrets too) and *Docs (SPDX headers)*, the only check that can fa
 | Size caps, ratchet | `scripts/check-code-caps.ts` (the parts are in `scripts/code-caps/`) | `yarn code-caps` | file 500, function 50, class 300 lines, 4 parameters, nesting 4; no new or grown violation against `.code-caps-baseline.json` |
 | Unit and integration tests | Vitest, `@vitest/coverage-v8` | `yarn test`, `yarn test:coverage` | 100% statements, branches, functions and lines of `apps/*/src` and `packages/*/src` |
 | Script tests | `node:test` | `yarn test:scripts-coverage` | 100% of `scripts/check-code-caps.ts`, `scripts/code-caps/` and `scripts/git-hooks.mjs` |
-| Mutation testing (weekly, not per pull request) | StrykerJS | `yarn mutation` | mutation score of the chosen scope at least 90 (`thresholds.break`); PGlite only, no database |
+| Mutation testing (at a release, not per pull request) | StrykerJS | `yarn mutation` | mutation score of the chosen scope at least 90 (`thresholds.break`); PGlite only, no database |
 | API snapshots | Vitest snapshots | `yarn test` | the dashboard API's JSON shapes and the CSV export bytes (`apps/dashboard-api/src/api-snapshots.test.ts`) |
-| End to end | Playwright | `yarn test:e2e` | the dashboard and the consent flow in a real browser (needs the dev database; see `docs/e2e.md`) |
+| End to end (at a release) | Playwright | `yarn test:e2e` | the dashboard and the consent flow in a real browser (locally it needs the dev database; see `docs/e2e.md`) |
+| nginx snippets in a container (at a release) | Docker Compose | `infra/test/nginx-snippet.test.sh` | routing, header hygiene and error answers of the shipped snippets |
 | Visual regression (by hand, never per pull request) | Playwright `toHaveScreenshot` | `yarn test:e2e:visual` | four dashboard screenshots against baselines made on the GitHub runner image by `.github/workflows/visual.yml` ([below](#visual-regression-playwright-tohavescreenshot)) |
-| Static analysis, JetBrains inspections (advisory) | Qodana (`jetbrains/qodana-js`, profile `qodana.recommended`), needs a license token and Docker | `yarn qodana` | `failureConditions` of `qodana.yaml`: at most 500 problems, a ceiling to be replaced after the first real run; CI job `qodana.yml` runs only with the `QODANA_TOKEN` secret |
+| Static analysis, JetBrains inspections (at a release, CI only) | Qodana (`jetbrains/qodana-js`, profile `qodana.recommended`), needs a license token | CI job `qodana.yml` | `failureConditions` of `qodana.yaml`: at most 500 problems; a release fails without the `QODANA_TOKEN` secret |
 | SAST | Semgrep (`p/typescript`, `p/javascript`, `p/react`, `p/nodejsscan`, `p/secrets`) | `yarn semgrep` | zero findings; CI uses a hash-pinned install |
 | Vulnerabilities, secrets, misconfiguration | Trivy `fs` | `yarn trivy` | no HIGH or CRITICAL finding in `yarn.lock` and the CI tool lockfiles; no committed secret |
 | Reproducible build | `scripts/verify-reproducible-build.sh` | CI job | two clean builds are byte-identical |
@@ -78,13 +79,12 @@ How to fix a failure of each analyser, and the reasons for its settings, are in 
   `git archive`), when the repository sets `core.hooksPath`, or when the lefthook binary is missing.
   `C15T_SKIP_HOOKS=1 yarn install` skips it on purpose.
 - Skip once: `git commit --no-verify`, `git push --no-verify`, `LEFTHOOK=0 git push`, or one job with
-  `LEFTHOOK_EXCLUDE=tests git push`. Run a stage by hand: `yarn lefthook run pre-push --force`.
-- The configuration is `lefthook.yml`. When you add a gate, add its script to `package.json`, to the
-  pre-push stage (in dependency order) and to a CI job in the same change, and list it in the table above.
-  The exceptions are Qodana, which needs a token and minutes of Docker time, mutation testing, which takes
-  minutes on many cores and must not block a push or a pull request, and the visual regression baselines, which are
-  only valid on one platform and are made by a manual workflow (see "Decisions" below). `yarn test:e2e` is in
-  neither the hook nor a workflow either: it needs the dev database (`docs/e2e.md`).
+  `LEFTHOOK_EXCLUDE=eslint git push`. A false positive of the secret
+  guard: `LEFTHOOK_EXCLUDE=secrets git commit`. Run a stage by hand: `yarn lefthook run pre-push --force`.
+- The configuration is `lefthook.yml`. When you add a gate, add its script to `package.json` and to a CI job
+  in the same change, and list it in the table above. Only a check that takes seconds goes into a hook: a
+  push stays under about a minute. Tests, mutation testing, the end-to-end and container suites and Qodana
+  are in no hook. A check that takes many minutes goes into `release.yml`, and the `build` job must need it.
 - A Node version manager is optional: fnm and mise both read `.nvmrc` (`fnm use`, `mise install`), and
   Corepack provides Yarn 4.
 
@@ -93,9 +93,9 @@ How to fix a failure of each analyser, and the reasons for its settings, are in 
 | Item | Decision |
 |---|---|
 | Node.js 24 | Not used. The runtime is Node 26 LTS, pinned by `.nvmrc`, `engines.node` and `packageManager` (decisions.md D8); `scripts/check-code-caps.ts` and the other tools run on it. |
-| Qodana (`jetbrains/qodana-js`) | **Added, advisory, never run with a token.** `qodana.yaml`, `.github/workflows/qodana.yml` (push to `main`, pull requests, weekly, manual) and `yarn qodana`. The job needs the `QODANA_TOKEN` repository secret (a Qodana Cloud project token) and is skipped with a notice when it is missing, so it is not a required check. Its first result is unknown until the maintainer runs it with the token; the gate is a placeholder ceiling of 500 problems until then (`docs/security-scanning.md`, "The first run"). It is not in the pre-push hook: a run takes minutes, needs Docker and a 1.2 GB image, and a hook that needs a token would fail for everyone without one. It overlaps CodeQL, Semgrep and ESLint only in part. |
-| Mutation testing (`yarn mutation`) | **Weekly and by hand, not in the pre-push hook and not a pull-request check.** `.github/workflows/mutation.yml` runs it on the self-hosted runners ([`ci-runners.md`](./ci-runners.md)) on Mondays and on demand. A cold run took about 8 minutes on 32 cores and 41 minutes on an 8 CPU runner with `--concurrency 4`, so it must not block a push or a pull request. It is still a gate: the run fails when the score drops below `thresholds.break` ([below](#the-score-gate)). |
-| Visual regression (`yarn test:e2e:visual`) | **By hand only, not in the pre-push hook and not a pull-request check.** `.github/workflows/visual.yml` (`workflow_dispatch`) makes and verifies the baselines on a GitHub-hosted `ubuntu-24.04` runner ([`ci-runners.md`](./ci-runners.md)). The dashboard uses system fonts, so an image is only valid on the platform that made it, and a hook would compare with images from another machine and fail for everyone. [Details below](#visual-regression-playwright-tohavescreenshot). |
+| Qodana (`jetbrains/qodana-js`) | **In CI only, at a release.** `qodana.yaml` and `.github/workflows/qodana.yml`, called by `release.yml` and startable by hand on `main`. It needs the `QODANA_TOKEN` repository secret and fails without it. There is no local run. It overlaps CodeQL, Semgrep and ESLint only in part. |
+| Mutation testing (`yarn mutation`) | **At a release and by hand, in no hook and not a pull-request check.** `release.yml` calls `.github/workflows/mutation.yml`, which runs on the self-hosted runners ([`ci-runners.md`](./ci-runners.md)). A cold run took about 8 minutes on 32 cores and 41 minutes on an 8 CPU runner with `--concurrency 4`, so it must not block a push or a pull request. It is still a gate: the release stops when the score drops below `thresholds.break` ([below](#the-score-gate)). |
+| Visual regression (`yarn test:e2e:visual`) | **By hand only: in no hook, not a pull-request check and not a release gate.** `.github/workflows/visual.yml` (`workflow_dispatch`) makes and verifies the baselines on a GitHub-hosted `ubuntu-24.04` runner ([`ci-runners.md`](./ci-runners.md)). The dashboard uses system fonts, so an image is only valid on the platform that made it, and a hook would compare with images from another machine and fail for everyone. [Details below](#visual-regression-playwright-tohavescreenshot). |
 | FTA `score_cap` | **50**, the upper end of the "OK" band. When the check was added the cap was 65 (36 files scored between 50 and 65); those files were split into smaller modules and the cap was lowered to 50 (CONTRIBUTING.md, "Static analysers"). The worst file now scores about 49, so a change that makes a file worse than 50 must split it. |
 | Rules relaxed in ESLint | Listed with their finding counts in `eslint.config.mjs`; none for security rules. Per-line disables carry a reason. |
 
@@ -114,7 +114,7 @@ requires 100% coverage.
 | Run | `yarn mutation` (`stryker run --incremental`) |
 | Config | `stryker.config.mjs`, `vitest.mutation.config.ts`, `tsconfig.mutation.json` |
 | Report | `reports/mutation/mutation.html` (open in a browser), `mutation.json` (both git-ignored) |
-| CI | `.github/workflows/mutation.yml`, "Mutation testing": Mondays 03:17 UTC and on demand, on the self-hosted runners ([`ci-runners.md`](./ci-runners.md)). Not a pull-request check |
+| CI | `.github/workflows/mutation.yml`, "Mutation testing": for a release (`release.yml`) and on demand, on the self-hosted runners ([`ci-runners.md`](./ci-runners.md)). Not a pull-request check |
 | Coverage analysis | `perTest`: a mutant runs only the tests that executed its line |
 | Type checker | A mutant that does not compile is discarded instead of being "killed" by a crash |
 
@@ -168,7 +168,7 @@ The next run was the Monday schedule (2026-11-02), on another self-hosted runner
 from the first run, found 13 changed mutants out of 2620, and finished in **about 2 minutes** (the Stryker step
 1 minute 42 seconds, most of it the initial test run). The score stayed at 93.17%. An unchanged week therefore costs
 two minutes, and the 41 minutes are paid only when the cache is gone or when much of the source changed. GitHub drops
-a cache entry that was not used for 7 days, which a weekly schedule meets almost exactly, so the cache retention of
+a cache entry that was not used for 7 days, so the cache retention of
 the organisation and of this repository is set to 30 days ([`ci-runners.md`](./ci-runners.md#cache-retention)).
 
 Stryker warns that module-level code (the zod schemas, the regexes and the message tables) is *static*:
@@ -176,7 +176,7 @@ each such mutant needs the whole suite to be loaded again, which is most of the 
 would cut the run to a fraction. It is **not** enabled: those are the mutants that found the unpinned response
 contracts, the validation messages and the policy presets.
 
-Runner load: the weekly workflow passes `--concurrency 4` and has a 90 minute limit. It keeps
+Runner load: the workflow passes `--concurrency 4` and has a 90 minute limit. It keeps
 `reports/mutation/stryker-incremental.json` in `actions/cache`, so later runs only test the mutants whose code
 or tests changed. The workflow itself cannot be run from a laptop: the first scheduled run on the runners is
 the first real measurement there.
@@ -185,7 +185,7 @@ the first real measurement there.
 
 `thresholds.break` in `stryker.config.mjs` is **90**. The run fails (exit code 1) when the score is lower.
 It is the cold score of 94.09% minus a margin of about 4 points, so that a new mutant, a small refactor or the
-time-out kills that move the score by about a point between runs do not fail the weekly run, while a real
+time-out kills that move the score by about a point between runs do not fail a release, while a real
 regression (a deleted test file, a new untested module) does. consent-api alone scores 90.12%, so a drop in that
 package is the first thing to watch. Both sides of the gate: the run above finished with exit code 0 ("Final
 mutation score of 94.09 is greater than or equal to break threshold 90"). `high` (95) and `low` (90) only colour the report. Raise `break` when the score rises, never lower it to
@@ -234,8 +234,8 @@ change that caused them. In CI (`CI` set) Vitest never writes a missing snapshot
 ## Visual regression (Playwright `toHaveScreenshot`)
 
 `e2e/visual.spec.ts` takes four screenshots: login (desktop, light), login (phone, dark), the sites list
-(user with one site, light) and the account page (dark). **It is not part of `yarn test:e2e`** and `ci.yml` does
-not run it: it has its own Playwright project, started by `yarn test:e2e:visual`. Two facts about the dashboard
+(user with one site, light) and the account page (dark). **It is not part of `yarn test:e2e`** and no release runs
+it: it has its own Playwright project, started by `yarn test:e2e:visual`. Two facts about the dashboard
 force that:
 
 - The dashboard uses system fonts. A baseline is therefore only valid on the machine and font set that
