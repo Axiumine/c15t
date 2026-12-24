@@ -10,13 +10,13 @@ is gated by a maintainer's approval.
 
 | Workflow | Runner |
 |---|---|
-| `ci.yml` jobs `verify`, `static-analysis` and `reproducible`, `dco.yml`, `dependency-review.yml`, `security-scan.yml` (Semgrep, Trivy) | The organisation's `app1` runner (`["app1"]`), which has no Docker. A pull request from a fork, or one whose head repository cannot be read, runs on `ubuntu-24.04` instead. |
-| `codeql.yml` | The `app1` runner (`["app1","codeql"]`), same fork fallback. |
-| `ci.yml` job `test` (PostgreSQL container) | The organisation's other self-hosted runners (`[self-hosted, Linux, X64]`), the ones with Docker. A pull request from a fork, or one whose head repository cannot be read, runs on `ubuntu-24.04` instead. |
+| `ci.yml` jobs `verify`, `static-analysis` and `reproducible`, `dco.yml`, `dependency-review.yml`, `security-scan.yml` (Semgrep, Trivy) | The organisation's self-hosted runners (`[self-hosted, Linux, X64]`, the `Default` runner group). A pull request from a fork, or one whose head repository cannot be read, runs on `ubuntu-24.04` instead. |
+| `codeql.yml` | The organisation's runners with the `codeql` label (`["codeql"]`), same fork fallback. CodeQL has needed up to 6 GB of RAM for this repository. |
+| `ci.yml` job `test` (PostgreSQL container) | The same self-hosted runners (`[self-hosted, Linux, X64]`), for their Docker. A pull request from a fork, or one whose head repository cannot be read, runs on `ubuntu-24.04` instead. |
 | `mutation.yml` (StrykerJS) | The same Docker-capable self-hosted runners, always: plain `[self-hosted, Linux, X64]`, no fork fallback. It starts only for a release (`release.yml`, a `v*` tag) and on `workflow_dispatch`, never on `pull_request` or `pull_request_target`, so a fork cannot make it run. It is not a pull request check. A release waits while no such runner is online. |
 | `qodana.yml`, `e2e.yml` (Playwright, nginx container) | GitHub-hosted `ubuntu-24.04`, always. They start for a release and on `workflow_dispatch`. |
 | `visual.yml` (screenshot baselines) | GitHub-hosted `ubuntu-24.04`, always: no fork fallback and no self-hosted label. It starts only on `workflow_dispatch`, never on `pull_request`, and it is not a pull request check. It starts its own PostgreSQL with `scripts/ci-start-postgres.sh` (random port) and needs Docker, `psql` and `ss` from the runner image. |
-| `release.yml`, `scorecard.yml` | GitHub-hosted. The gates that `release.yml` calls keep their own runners (rows above): `ci.yml` and `security-scan.yml` on `app1` and the self-hosted runners, `mutation.yml` on the self-hosted ones. A release needs both online. |
+| `release.yml`, `scorecard.yml` | GitHub-hosted. The gates that `release.yml` calls keep their own runners (rows above): `ci.yml`, `security-scan.yml` and `mutation.yml` on the self-hosted runners. A release needs them online. |
 
 Load of the mutation run: Stryker starts one test worker per core by default; the workflow passes
 `--concurrency 4` so a 8 to 12 CPU host stays usable for other jobs. A cold run needs about 8 minutes on 32 cores, and took 41 minutes on the first self-hosted run (an 8 CPU runner with `--concurrency 4`). The job has a 90 minute limit.
@@ -39,7 +39,7 @@ Why these stay hosted:
 ## The trust model
 
 The self-hosted runners are persistent, and they are shared with the organisation's other repositories (the
-`Default` runner group allows public repositories). GitHub advises using self-hosted runners with private
+`Default` runner group and the `dependabot` group, which holds some of the `codeql` runners, allow public repositories). GitHub advises using self-hosted runners with private
 repositories only, because the code of a pull request from a fork can run on them. This repository accepts that
 risk on one condition:
 
@@ -56,7 +56,7 @@ risk on one condition:
   from forks never receive secrets.
 - A compromised runner reaches the other jobs on that host, with their secrets. That is the residual risk.
   The way to remove it is a runner that only this repository can use: a repository-level ephemeral runner on
-  its own VM with its own label, and `allows_public_repositories` switched off on the `Default` group.
+  its own VM with its own label, and `allows_public_repositories` switched off on the `Default` and `dependabot` groups.
 
 ## What a runner host needs
 
@@ -69,7 +69,7 @@ risk on one condition:
 | `psql` (`postgresql-client`) | `scripts/ci-bootstrap-db.sh` |
 | `ss` (`iproute2`) | `scripts/ci-start-postgres.sh` and `infra/test/nginx-snippet.test.sh` pick a port nobody listens on |
 
-The `app1` runner has no Docker, so it only runs jobs that need `git`, `curl`, `tar`, `sha256sum` and `python3` with `venv`.
+A runner that has only the `codeql` label runs only CodeQL, so it needs `git` but not Docker.
 
 Node.js is not installed on the hosts and is not needed: every job that runs `node` gets the version in `.nvmrc`
 from `actions/setup-node`, the CodeQL JavaScript analysis included (its extractor starts `node`). On Debian and Ubuntu the two

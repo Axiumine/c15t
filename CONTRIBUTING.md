@@ -395,7 +395,7 @@ fixed on `main` and released as the next patch version. Do the version bump firs
 
 The release workflow first runs every gate on the tagged commit: the checks and tests, Semgrep and Trivy, Qodana,
 mutation testing, the Playwright suite and the nginx container test ([decisions.md D12](./docs/decisions.md)).
-If one fails, nothing is built or published. The `app1` runner and a self-hosted runner must be online.
+If one fails, nothing is built or published. Self-hosted runners must be online.
 
 It then builds the assets, signs them with Sigstore, attaches provenance and an SBOM, and
 publishes the GitHub release. The dashboard-web tarball contains `apps/dashboard-web/dist/THIRD-PARTY-NOTICES.md`,
