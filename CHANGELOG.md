@@ -26,10 +26,10 @@ site that uses one of them back to an older preset, or the dashboard's site list
 
 - Two website policy presets. `world-opt-in` asks every visitor, wherever they are, to opt in, and honors Global
   Privacy Control. `world-minimum` gives each country c15t has a rule for its own rule (opt-in, opt-out or opt-out
-  with a notice; unknown locations opt in) and every other country opt-out with no banner. Existing sites and the
-  default, `eu-opt-in`, do not change. The presets are starting points, not legal advice; `world-minimum` covers only
-  countries c15t has rules for, and US state and Quebec rules need Cloudflare's "Add visitor location headers". See
-  `docs/adding-a-website.md`, "Policy presets".
+  with a notice; unknown locations, `XX` and Tor included, opt in) and every other country opt-out with no banner.
+  Existing sites and the default, `eu-opt-in`, do not change. The presets are starting points, not legal advice;
+  `world-minimum` covers only countries c15t has rules for, and US state and Quebec rules need Cloudflare's "Add
+  visitor location headers". See `docs/adding-a-website.md`, "Policy presets".
 - Alpine Linux (OpenRC) support. `infra/deploy.sh` picks OpenRC when there is no `systemctl` but an `rc-service`
   (`C15T_INIT=systemd|openrc` overrides). `infra/openrc/` has an init script for each systemd unit
   (`c15t-consent-api`, `c15t-dashboard-api`, `c15t-cloudflare-nft`) and the weekly Cloudflare refresh for crond

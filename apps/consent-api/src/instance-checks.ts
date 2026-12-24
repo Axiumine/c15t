@@ -45,10 +45,25 @@ function worldOptIn(): PolicyRules[number] {
   };
 }
 
+/**
+ * `europeOptIn` as `world-minimum` uses it: it also matches Cloudflare's `XX` (no country data) and
+ * `T1` (Tor). c15t takes those for ordinary countries, which would give them the last rule of the
+ * preset, with no banner. Everything but the matcher is c15t's, so they get the same policy as a
+ * request with no country header.
+ */
+function europeOptInOrNoCountry(): PolicyRules[number] {
+  const europe = policyRulePresets.europeOptIn();
+  return {
+    ...europe,
+    match: policyMatchers.merge(europe.match, policyMatchers.countries(['XX', 'T1'])),
+  };
+}
+
 export function policyRulesFor(site: SiteRecord): PolicyRules {
   const presets = new Map<string, () => PolicyRules[number]>([
     ...Object.entries(policyRulePresets),
     ['worldOptIn', worldOptIn],
+    ['europeOptInOrNoCountry', europeOptInOrNoCountry],
   ]);
   return POLICY_PRESET_RULES[site.policyPreset].map((name) => {
     const rule = presets.get(name);

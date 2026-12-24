@@ -72,6 +72,8 @@ describe('world-opt-in', () => {
     ['DE', 'default'],
     ['US-TX', 'default'],
     ['ZA', 'default'],
+    ['XX', 'default'],
+    ['T1', 'default'],
     ['', 'fallback'],
   ])('asks "%s" to opt in', async (location, matchedBy) => {
     expect(await resolve(worldOptIn, location)).toMatchObject({
@@ -94,6 +96,24 @@ describe('world-opt-in', () => {
     expect(rule).not.toHaveProperty('legacyMaterial');
     // If c15t ever ships a `worldOptIn`, ours would hide it: decide then which one to use.
     expect(Object.keys(policyRulePresets)).not.toContain('worldOptIn');
+  });
+});
+
+// The older presets keep c15t's own reading of `XX` and `T1`: countries without a rule.
+describe('the older presets', () => {
+  test.each([
+    ['eu-opt-in', 'world_none'],
+    ['eu-us-opt-out', 'world_none'],
+    ['global-preferences', 'world_opt_out_no_prompt'],
+  ] as const)('%s still gives "XX" and "T1" its last rule', async (preset, policyId) => {
+    const instance = instanceFor(preset);
+    try {
+      for (const location of ['XX', 'T1']) {
+        expect(await resolve(instance, location)).toMatchObject({ policyId, matchedBy: 'default' });
+      }
+    } finally {
+      await instance.dispose();
+    }
   });
 });
 
@@ -125,11 +145,11 @@ describe('world-minimum', () => {
     });
   });
 
-  // Cloudflare's codes for "no country data" and Tor are not "unknown" to c15t.
-  test.each(['XX', 'T1'])('treats "%s" as a country without a rule', async (location) => {
-    expect(await resolve(worldMinimum, location)).toMatchObject({
-      policyId: 'world_opt_out_no_prompt',
-      matchedBy: 'default',
-    });
+  // Cloudflare's codes for "no country data" and Tor. Apart from how the rule was found, the whole
+  // answer (policy and fingerprints) must be the one of a request with no country header.
+  test.each(['XX', 'T1'])('treats "%s" like a missing country header', async (location) => {
+    const missing = await resolve(worldMinimum, '');
+    expect(missing).toMatchObject({ policyId: 'europe_opt_in', policy: { prompt: 'choice' } });
+    expect(await resolve(worldMinimum, location)).toEqual({ ...missing, matchedBy: 'country' });
   });
 });

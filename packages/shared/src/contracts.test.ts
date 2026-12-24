@@ -178,7 +178,7 @@ describe('policy presets', () => {
       ],
       'world-opt-in': ['worldOptIn'],
       'world-minimum': [
-        'europeOptIn',
+        'europeOptInOrNoCountry',
         'quebecOptIn',
         'switzerlandOptIn',
         'turkeyOptIn',
