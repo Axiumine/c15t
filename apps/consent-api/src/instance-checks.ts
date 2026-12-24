@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Axiumine
 
-import { type C15TOptions, policyRulePresets } from '@c15t/backend';
+import { type C15TOptions, policyMatchers, policyRulePresets } from '@c15t/backend';
 import { domainsSchema, POLICY_PRESET_RULES } from '@consent/shared';
 import { SiteConfigError } from './errors.js';
 import type { SiteRecord } from './site-store.js';
@@ -27,8 +27,29 @@ export function assertTrustedOrigins(siteKey: string, origins: readonly string[]
   return parsed.data;
 }
 
+/**
+ * The rule of the `world-opt-in` preset. c15t ships no rule that asks every visitor to opt in, so
+ * this one is built from its public API. It matches as default and as fallback, so every known and
+ * unknown location gets it. Proof and validity are those of c15t's `europeOptIn`; GPC is mapped as
+ * in its US state rules.
+ */
+function worldOptIn(): PolicyRules[number] {
+  return {
+    id: 'world_opt_in',
+    match: policyMatchers.merge(policyMatchers.default(), policyMatchers.fallback()),
+    model: 'opt-in',
+    prompt: 'choice',
+    privacySignals: { gpc: { denyCategories: ['marketing', 'measurement'] } },
+    proof: { storeIp: true, storeLanguage: true, storeUserAgent: true },
+    validity: { choiceDays: 365 },
+  };
+}
+
 export function policyRulesFor(site: SiteRecord): PolicyRules {
-  const presets = new Map<string, () => PolicyRules[number]>(Object.entries(policyRulePresets));
+  const presets = new Map<string, () => PolicyRules[number]>([
+    ...Object.entries(policyRulePresets),
+    ['worldOptIn', worldOptIn],
+  ]);
   return POLICY_PRESET_RULES[site.policyPreset].map((name) => {
     const rule = presets.get(name);
     if (rule === undefined) {
