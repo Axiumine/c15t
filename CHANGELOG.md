@@ -16,19 +16,20 @@ their own "Security" heading and name the advisory.
 
 ## [Unreleased]
 
-### Changed
+## [0.4.0] - 2026-12-24
 
-- Contributors: the Git hooks are light (a secret guard, format and lint before a commit; types and static checks
-  before a push; no tests). Qodana, mutation testing, the Playwright suite and the nginx container test now run in CI
-  for a `v*` tag, and a release is published only when they and the other checks pass
-  (`docs/decisions.md` D12).
-
-### Removed
-
-- `yarn qodana` (`scripts/qodana.sh`) and the Infisical token reader that only it used. Qodana runs in CI only.
+**Upgrade note.** The migration `0002_world_presets` only widens the check on `app.site.policy_preset`, so release
+0.3.0 still runs on the migrated database. It cannot read the two new values, though: before you roll back, set every
+site that uses one of them back to an older preset, or the dashboard's site list fails and those sites are not served.
 
 ### Added
 
+- Two website policy presets. `world-opt-in` asks every visitor, wherever they are, to opt in, and honors Global
+  Privacy Control. `world-minimum` gives each country c15t has a rule for its own rule (opt-in, opt-out or opt-out
+  with a notice; unknown locations opt in) and every other country opt-out with no banner. Existing sites and the
+  default, `eu-opt-in`, do not change. The presets are starting points, not legal advice; `world-minimum` covers only
+  countries c15t has rules for, and US state and Quebec rules need Cloudflare's "Add visitor location headers". See
+  `docs/adding-a-website.md`, "Policy presets".
 - Alpine Linux (OpenRC) support. `infra/deploy.sh` picks OpenRC when there is no `systemctl` but an `rc-service`
   (`C15T_INIT=systemd|openrc` overrides). `infra/openrc/` has an init script for each systemd unit
   (`c15t-consent-api`, `c15t-dashboard-api`, `c15t-cloudflare-nft`) and the weekly Cloudflare refresh for crond
@@ -62,6 +63,10 @@ their own "Security" heading and name the advisory.
 
 ### Changed
 
+- Contributors: the Git hooks are light (a secret guard, format and lint before a commit; types and static checks
+  before a push; no tests). Qodana, mutation testing, the Playwright suite and the nginx container test now run in CI
+  for a `v*` tag, and a release is published only when they and the other checks pass
+  (`docs/decisions.md` D12).
 - `deploy.sh` stops before the build when nginx is not running (the switch reloads it). Before, the first deploy on
   a host whose nginx was installed but not started built, migrated, switched and then rolled back.
 - `infra/deploy.sh uninstall` on a host where `install` ran but no deploy did says the app directory is empty instead
@@ -79,6 +84,54 @@ their own "Security" heading and name the advisory.
 - RHEL family: tested on Rocky Linux 9.9 and AlmaLinux 10.3 containers. `docs/installation.md` and `README.md` say
   which nginx, Node and PostgreSQL modules to enable, correct the SELinux notes (the `http_port_t` label alone does not
   let nginx reach the upstreams; `httpd_can_network_connect` does), and say not to run `sudo infra/deploy.sh`.
+- Minor and patch updates of 24 dependencies, among them `postgres` 4.1.0 -> 4.2.0, better-auth 1.7.29 -> 1.7.30,
+  hono 4.13.23 -> 4.13.24, Vite 8.3.8 -> 8.4.1 and recharts 3.11.2 -> 3.11.3. The migration runner no longer relies on
+  a transaction having no `begin` (4.2.0 adds one, which opens a savepoint), and the dashboard's test setup gives
+  jsdom elements a size, which recharts now measures.
+- `@c15t/backend` and `@c15t/cli` 3.2.2 -> 3.3.0, `@c15t/schema` 3.1.3 -> 3.2.0. The backend code differs only in its
+  version string.
+- `yarn install` no longer reports eight of the nine YN0086 peer-dependency problems. `packageExtensions` in the Yarn
+  rc file marks the unused peers of `hono-openapi`, `@standard-community/standard-json`,
+  `@standard-community/standard-openapi` and `@hono/standard-validator` as optional, and gives `type-coverage` the
+  `typescript` peer it forgot. The last one stays: two of those packages ask for `effect` ^3 while `@c15t/backend` uses
+  4.0.0, and a package extension cannot change a peer range.
+- Minor and patch updates of the development and runtime dependencies: better-auth 1.7.14 to 1.7.18 (the password
+  hashing code is unchanged; the four exposed endpoints and the options in use are unaffected), Vite 8.3.6, Tailwind CSS
+  4.3.4, lucide-react 1.66.0, @tanstack/react-query 5.105.3, @electric-sql/pglite 0.5.15, Biome 2.6.5 (the `$schema`
+  URLs follow), knip 6.44.1, type-coverage 2.31.2 and globals 17.14.0.
+- `@c15t/backend` and `@c15t/cli` 3.2.0 -> 3.2.2 and `@c15t/schema` 3.1.1 -> 3.1.3, moved as one set. The `@c15t/backend`
+  `dist/` differs only in `version.js`. `@c15t/schema` replaces `structuredClone` with a small `copyPlainData` in the
+  policy presets and `Object.hasOwn` with `Object.prototype.hasOwnProperty.call`; the `@c15t/cli` change is its version
+  string. The CORS and `trustedOrigins` code, the `domain` check on a consent save, the API-key comparison, the subject
+  routes and the IP and geo header handling are unchanged, so the statements in `CLAUDE.md`, `docs/security-model.md`
+  and `docs/assurance-case.md` still hold and now name 3.2.2. `@effect/sql-pg` stays at 4.0.0.
+- Minor and patch updates, second round: hono 4.13.18 and @hono/node-server 2.1.7, better-auth 1.7.20 (the password
+  hashing and `dist/crypto/password.mjs` are unchanged; the admin `createUser` now creates the user and its credential
+  account in one transaction), @electric-sql/pglite 0.5.16, Vite 8.3.8, Vitest and @vitest/coverage-v8 5.1.0,
+  @vitejs/plugin-react 6.2.1, Tailwind CSS 4.3.5, @tanstack/react-query 5.107.1, lucide-react 1.70.0,
+  @testing-library/user-event 14.6.9, Biome 2.6.6 (the `$schema` URLs follow), Playwright 1.65.0, knip 6.44.2 and
+  typescript-eslint 8.72.2. The lockfile keeps one `hono` entry (`yarn dedupe hono`), so c15t's own Hono app gets 4.13.18
+  too. The local end-to-end specs (auth-roles, headers-robots, a11y) pass on these versions.
+- `postgres` (postgres.js) 3.4.9 -> 4.1.0, a rewrite of the pool, the connection and the protocol below the same API. The
+  options the failover rules rely on (`target_session_attrs`, `connect_timeout`, `keep_alive`, `max_lifetime`, `onnotify`,
+  `onclose`, `LISTEN`) were checked against a real primary and hot standby: same behaviour, and the failover errors now
+  carry more detail (a session killed by the server rejects with `57P01`, an idle connection that was cut with
+  `CONNECTION_CLOSED` and `57P01` as its cause), all of them already in `isFailoverError`. Code changes: `onnotice` is
+  `false` instead of a no-op function (`ParsedOptions` no longer lists it), and the integration test passes arrays with
+  `${ xs }::text[]` because `sql.array()` is gone. A pool with `prefer-standby` now falls back to a non-standby host, so
+  `DATABASE_URL_DASHBOARD_REPLICA` may point at a plain server. `target_session_attrs: 'read-write'` still accepts a hot
+  standby on PostgreSQL 14 and later, as it did in 3.4.9: it only looks at `default_transaction_read_only`.
+- The dashboard favicon (`apps/dashboard-web/public/favicon.svg`) uses the brand color `#2563eb`, the color of the
+  project logo in `docs/images/`, instead of `#256abf`.
+- The dashboard theme uses the brand color too: `--primary` (both color schemes) and the light `--link` in
+  `apps/dashboard-web/src/styles.css` are `#2563eb` instead of `#256abf`. White text on it has a contrast of 5.17:1,
+  and it has 4.90:1 on the page background (WCAG AA needs 4.5:1). The hover shades and the dark `--link` are unchanged.
+  The three visual baselines that show a primary button (`login-light`, `login-phone-dark`, `account-dark`) were made
+  again for it.
+
+### Removed
+
+- `yarn qodana` (`scripts/qodana.sh`) and the Infisical token reader that only it used. Qodana runs in CI only.
 
 ### Fixed
 
@@ -141,53 +194,6 @@ their own "Security" heading and name the advisory.
   unhandled. The code uses neither `mount()`, `validator('form')`, `csrf()`, `css` nor WebSocket upgrades, and
   consent-api already refuses a backslash in the path. A raw backslash now gets the server's own 400 (a
   `RequestError` in `@hono/node-server`) before the app's JSON error.
-
-### Changed
-
-- Minor and patch updates of 24 dependencies, among them `postgres` 4.1.0 -> 4.2.0, better-auth 1.7.29 -> 1.7.30,
-  hono 4.13.23 -> 4.13.24, Vite 8.3.8 -> 8.4.1 and recharts 3.11.2 -> 3.11.3. The migration runner no longer relies on
-  a transaction having no `begin` (4.2.0 adds one, which opens a savepoint), and the dashboard's test setup gives
-  jsdom elements a size, which recharts now measures.
-- `@c15t/backend` and `@c15t/cli` 3.2.2 -> 3.3.0, `@c15t/schema` 3.1.3 -> 3.2.0. The backend code differs only in its
-  version string.
-- `yarn install` no longer reports eight of the nine YN0086 peer-dependency problems. `packageExtensions` in the Yarn
-  rc file marks the unused peers of `hono-openapi`, `@standard-community/standard-json`,
-  `@standard-community/standard-openapi` and `@hono/standard-validator` as optional, and gives `type-coverage` the
-  `typescript` peer it forgot. The last one stays: two of those packages ask for `effect` ^3 while `@c15t/backend` uses
-  4.0.0, and a package extension cannot change a peer range.
-- Minor and patch updates of the development and runtime dependencies: better-auth 1.7.14 to 1.7.18 (the password
-  hashing code is unchanged; the four exposed endpoints and the options in use are unaffected), Vite 8.3.6, Tailwind CSS
-  4.3.4, lucide-react 1.66.0, @tanstack/react-query 5.105.3, @electric-sql/pglite 0.5.15, Biome 2.6.5 (the `$schema`
-  URLs follow), knip 6.44.1, type-coverage 2.31.2 and globals 17.14.0.
-- `@c15t/backend` and `@c15t/cli` 3.2.0 -> 3.2.2 and `@c15t/schema` 3.1.1 -> 3.1.3, moved as one set. The `@c15t/backend`
-  `dist/` differs only in `version.js`. `@c15t/schema` replaces `structuredClone` with a small `copyPlainData` in the
-  policy presets and `Object.hasOwn` with `Object.prototype.hasOwnProperty.call`; the `@c15t/cli` change is its version
-  string. The CORS and `trustedOrigins` code, the `domain` check on a consent save, the API-key comparison, the subject
-  routes and the IP and geo header handling are unchanged, so the statements in `CLAUDE.md`, `docs/security-model.md`
-  and `docs/assurance-case.md` still hold and now name 3.2.2. `@effect/sql-pg` stays at 4.0.0.
-- Minor and patch updates, second round: hono 4.13.18 and @hono/node-server 2.1.7, better-auth 1.7.20 (the password
-  hashing and `dist/crypto/password.mjs` are unchanged; the admin `createUser` now creates the user and its credential
-  account in one transaction), @electric-sql/pglite 0.5.16, Vite 8.3.8, Vitest and @vitest/coverage-v8 5.1.0,
-  @vitejs/plugin-react 6.2.1, Tailwind CSS 4.3.5, @tanstack/react-query 5.107.1, lucide-react 1.70.0,
-  @testing-library/user-event 14.6.9, Biome 2.6.6 (the `$schema` URLs follow), Playwright 1.65.0, knip 6.44.2 and
-  typescript-eslint 8.72.2. The lockfile keeps one `hono` entry (`yarn dedupe hono`), so c15t's own Hono app gets 4.13.18
-  too. The local end-to-end specs (auth-roles, headers-robots, a11y) pass on these versions.
-- `postgres` (postgres.js) 3.4.9 -> 4.1.0, a rewrite of the pool, the connection and the protocol below the same API. The
-  options the failover rules rely on (`target_session_attrs`, `connect_timeout`, `keep_alive`, `max_lifetime`, `onnotify`,
-  `onclose`, `LISTEN`) were checked against a real primary and hot standby: same behaviour, and the failover errors now
-  carry more detail (a session killed by the server rejects with `57P01`, an idle connection that was cut with
-  `CONNECTION_CLOSED` and `57P01` as its cause), all of them already in `isFailoverError`. Code changes: `onnotice` is
-  `false` instead of a no-op function (`ParsedOptions` no longer lists it), and the integration test passes arrays with
-  `${ xs }::text[]` because `sql.array()` is gone. A pool with `prefer-standby` now falls back to a non-standby host, so
-  `DATABASE_URL_DASHBOARD_REPLICA` may point at a plain server. `target_session_attrs: 'read-write'` still accepts a hot
-  standby on PostgreSQL 14 and later, as it did in 3.4.9: it only looks at `default_transaction_read_only`.
-- The dashboard favicon (`apps/dashboard-web/public/favicon.svg`) uses the brand color `#2563eb`, the color of the
-  project logo in `docs/images/`, instead of `#256abf`.
-- The dashboard theme uses the brand color too: `--primary` (both color schemes) and the light `--link` in
-  `apps/dashboard-web/src/styles.css` are `#2563eb` instead of `#256abf`. White text on it has a contrast of 5.17:1,
-  and it has 4.90:1 on the page background (WCAG AA needs 4.5:1). The hover shades and the dark `--link` are unchanged.
-  The three visual baselines that show a primary button (`login-light`, `login-phone-dark`, `account-dark`) were made
-  again for it.
 
 ## [0.3.0] - 2026-11-02
 
@@ -351,7 +357,8 @@ First release. The project is pre-1.0: minor versions may contain breaking chang
   absolute checkout path reaching a shell command in `scripts/check-dco.test.mjs`.
 - The cursor pagination fuzz test no longer times out on a loaded CI runner.
 
-[Unreleased]: https://github.com/Axiumine/c15t/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Axiumine/c15t/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Axiumine/c15t/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Axiumine/c15t/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Axiumine/c15t/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Axiumine/c15t/releases/tag/v0.1.0
