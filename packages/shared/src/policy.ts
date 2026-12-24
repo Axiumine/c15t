@@ -16,8 +16,8 @@ export const DEFAULT_POLICY_PRESET: PolicyPreset = 'eu-opt-in';
 
 /**
  * Names of the rule factories that make up each preset, in match order: the `policyRulePresets`
- * factories of @c15t/backend, plus `worldOptIn`, which consent-api builds itself because c15t
- * ships no such rule. consent-api builds `manifest.policyRules` from this list. Starting points
+ * factories of @c15t/backend, plus `worldOptIn` and `europeOptInOrNoCountry`, which consent-api
+ * builds itself because c15t ships no such rule. consent-api builds `manifest.policyRules` from this list. Starting points
  * only: which laws apply to a website is a legal decision (docs/status.md, "Open questions").
  */
 export const POLICY_PRESET_RULES: Readonly<Record<PolicyPreset, readonly string[]>> = {
@@ -32,7 +32,8 @@ export const POLICY_PRESET_RULES: Readonly<Record<PolicyPreset, readonly string[
   'world-opt-in': ['worldOptIn'],
   // Only the countries c15t has a rule for. Every other known location gets the last entry.
   'world-minimum': [
-    'europeOptIn',
+    // europeOptIn, also for Cloudflare's `XX` (no country data) and `T1` (Tor).
+    'europeOptInOrNoCountry',
     'quebecOptIn',
     'switzerlandOptIn',
     'turkeyOptIn',
