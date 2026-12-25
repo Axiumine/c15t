@@ -9,12 +9,14 @@
 #   pre-commit   what is staged: the secret guard, formatting and Biome rules, shell lint; plus the SPDX
 #                header and size cap checks, which take a second. Runs in parallel.
 #   commit-msg   the DCO sign-off (CONTRIBUTING.md), before the commit exists.
-#   pre-push     the types and the static checks, under a minute: typecheck first (ESLint's type-aware rules
-#                read the declarations that `tsc -b` writes), then the analysers and scanners in parallel.
+#   pre-push     the types and the quick static checks, under a minute: typecheck first, then the analysers in
+#                parallel. Not here, because they take minutes on a loaded machine: ESLint and type coverage
+#                (ci.yml, job static-analysis) and Semgrep and Trivy (security-scan.yml), all run on every pull
+#                request and release.
 #   post-merge,  a reminder when yarn.lock changed.
 #   post-checkout
 #
-# Skip once: `LEFTHOOK=0 git push`, `LEFTHOOK_EXCLUDE=eslint git push` (a job name) or `git push --no-verify`.
+# Skip once: `LEFTHOOK=0 git push`, `LEFTHOOK_EXCLUDE=knip git push` (a job name) or `git push --no-verify`.
 # Skipped hooks do not skip CI.
 min_version: 2.0.0
 
@@ -53,23 +55,14 @@ pre-push:
         jobs:
           - name: biome-all
             run: yarn lint
-          - name: eslint
-            run: yarn lint:eslint
           - name: knip
             run: yarn knip
-          - name: type-coverage
-            run: yarn type-coverage
           - name: fta
             run: yarn fta
           - name: code-caps
             run: yarn code-caps
           - name: spdx
             run: yarn spdx:check
-          # Both skip with a message when the tool is not installed locally (never in CI).
-          - name: semgrep
-            run: yarn semgrep
-          - name: trivy
-            run: yarn trivy
 
 post-merge:
   jobs:

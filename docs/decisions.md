@@ -136,7 +136,7 @@ Decided by the owner on 2026-12-22: "Remove qodana from c15t !! C15t must cal qo
 | When | What runs |
 |---|---|
 | `pre-commit` | secret guard, format and lint of what is staged (and the SPDX header and size cap checks) |
-| `pre-push` | types, the static analysers, Semgrep and Trivy. No test |
+| `pre-push` | types and the quick static analysers. No test (since 2026-12-23, owner: only light tasks in hooks, also no ESLint, no type coverage, no Semgrep, no Trivy) |
 | Pull request and `main`, in CI | the same, the build and the reproducible build, the unit and integration tests with 100% coverage, CodeQL; dependency review and DCO on a pull request only; Scorecard on `main` only |
 | A `v*` tag, in CI (`release.yml`) | the checks and tests again, Semgrep and Trivy, Qodana, mutation testing, the Playwright suite and the nginx container test. Nothing is built, signed or published unless all pass |
 

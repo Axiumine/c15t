@@ -8,6 +8,12 @@ is gated by a maintainer's approval.
 
 ## Where each workflow runs
 
+**Dependabot pull requests are the exception to the table below.** Every job they start runs on the organisation's
+CI runners outside the LAN (label `dependabot-ci`, nothing else): `changes`, *Docs (SPDX headers)*, *Verify*,
+*Static analysis*, *Reproducible build*, *Test*, both CodeQL jobs, DCO, dependency review, Semgrep and Trivy. Those
+hosts need what the table of ["What a runner host needs"](#what-a-runner-host-needs) lists, Docker included. The
+fork check comes first. Only Dependabot's own update jobs stay on GitHub, and PR-Agent is skipped.
+
 | Workflow | Runner |
 |---|---|
 | `ci.yml` jobs `verify`, `static-analysis` and `reproducible`, `dco.yml`, `dependency-review.yml`, `security-scan.yml` (Semgrep, Trivy) | The organisation's self-hosted runners (`[self-hosted, Linux, X64]`, the `Default` runner group). A pull request from a fork, or one whose head repository cannot be read, runs on `ubuntu-24.04` instead. |
