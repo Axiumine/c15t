@@ -20,7 +20,7 @@
     "better-auth": "1.7.30",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "hono": "4.13.24",
+    "hono": "4.13.26",
     "lucide-react": "1.88.0",
     "radix-ui": "1.8.4",
     "react": "19.3.1",
