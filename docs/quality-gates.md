@@ -14,7 +14,7 @@ ones earlier, so a failure shows up in seconds instead of after a push. Heavy ch
 |---|---|---|---|
 | `git commit` → **pre-commit** (parallel) | on the staged change | secret guard (`scripts/git-hooks.mjs secrets`), `biome check` of the staged files, `shellcheck` of staged `*.sh` (when installed), `spdx:check`, `code-caps` | 1 s |
 | `git commit` → **commit-msg** | on the message | DCO sign-off: a `Signed-off-by: Name <email>` line (`scripts/git-hooks.mjs commit-msg`) | instant |
-| `git push` → **pre-push** (piped: stops at the first failure) | on the whole tree | 1. `typecheck` (`tsc -b`, also writes the declarations the type-aware ESLint rules read) 2. in parallel: `lint` (Biome), `lint:eslint`, `knip`, `type-coverage`, `fta`, `code-caps`, `spdx:check`, `semgrep`, `trivy` (the last two are skipped with a message when the tool is not installed). No test | 20 s warm, 35 s with empty build and lint caches (a Trivy database download, when one is due, comes on top) |
+| `git push` → **pre-push** (piped: stops at the first failure) | on the whole tree | 1. `typecheck` (`tsc -b`) 2. in parallel: `lint` (Biome), `knip`, `fta`, `code-caps`, `spdx:check`. No test, no ESLint, no type coverage and no scanner: CI runs them (`ci.yml`, `security-scan.yml`) | under 20 s warm |
 | `git merge`, `git checkout` → **post-merge**, **post-checkout** | after the fact | a reminder to run `yarn install` when `yarn.lock` changed | instant |
 | **Pull request** and `main` (CI) | on the merge result | the same checks as workflow jobs: *Verify* (typecheck, Biome, SPDX, build, infra script tests), *Static analysis* (ESLint, knip, type coverage, FTA, code caps, scripts coverage), *Test* (PostgreSQL 19, 100% coverage), *Reproducible build*, *Security scan* (Semgrep, Trivy), CodeQL, dependency review and DCO (pull requests only) | 5 min |
 | **A `v*` tag** (CI, `release.yml`) | the tagged commit, before anything is built | *Verify*, *Static analysis*, *Test*, *Reproducible build* and *Security scan* again, *Qodana*, *Mutation testing* ([below](#mutation-testing-strykerjs)), the Playwright suite and the nginx container test (`e2e.yml`). Any failure stops the release | 45 min, mostly mutation testing |
@@ -79,12 +79,12 @@ How to fix a failure of each analyser, and the reasons for its settings, are in 
   `git archive`), when the repository sets `core.hooksPath`, or when the lefthook binary is missing.
   `C15T_SKIP_HOOKS=1 yarn install` skips it on purpose.
 - Skip once: `git commit --no-verify`, `git push --no-verify`, `LEFTHOOK=0 git push`, or one job with
-  `LEFTHOOK_EXCLUDE=eslint git push`. A false positive of the secret
+  `LEFTHOOK_EXCLUDE=knip git push`. A false positive of the secret
   guard: `LEFTHOOK_EXCLUDE=secrets git commit`. Run a stage by hand: `yarn lefthook run pre-push --force`.
 - The configuration is `lefthook.yml`. When you add a gate, add its script to `package.json` and to a CI job
   in the same change, and list it in the table above. Only a check that takes seconds goes into a hook: a
-  push stays under about a minute. Tests, mutation testing, the end-to-end and container suites and Qodana
-  are in no hook. A check that takes many minutes goes into `release.yml`, and the `build` job must need it.
+  push stays under about a minute. Tests, mutation testing, the end-to-end and container suites, ESLint, type
+  coverage, the Semgrep and Trivy scans and Qodana are in no hook. A check that takes many minutes goes into `release.yml`, and the `build` job must need it.
 - A Node version manager is optional: fnm and mise both read `.nvmrc` (`fnm use`, `mise install`), and
   Corepack provides Yarn 4.
 
