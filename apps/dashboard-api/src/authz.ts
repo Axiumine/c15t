@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Axiumine
 
 import type { MiddlewareHandler } from 'hono';
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 import type { Auth } from './auth.js';
 import type { AuthedEnv } from './authz-types.js';
 import type { AppDatabase } from './db.js';
@@ -32,7 +32,7 @@ export function createAuthz({ auth, db, now = () => new Date() }: AuthzDeps) {
     loadUser({ auth, now }, c, allowPasswordChange);
 
   /** Valid session, and the password has been changed if an admin required it. */
-  const requireSession: MiddlewareHandler<AuthedEnv> = createMiddleware<AuthedEnv>(
+  const requireSession: MiddlewareHandler<AuthedEnv> = defineMiddleware<AuthedEnv>(
     async (c, next) => {
       await load(c, false);
       await next();
@@ -41,12 +41,12 @@ export function createAuthz({ auth, db, now = () => new Date() }: AuthzDeps) {
 
   /** Only for `/api/me`: the UI needs it to know that a password change is pending. */
   const requireSessionAllowingPasswordChange: MiddlewareHandler<AuthedEnv> =
-    createMiddleware<AuthedEnv>(async (c, next) => {
+    defineMiddleware<AuthedEnv>(async (c, next) => {
       await load(c, true);
       await next();
     });
 
-  const requireAdmin: MiddlewareHandler<AuthedEnv> = createMiddleware<AuthedEnv>(
+  const requireAdmin: MiddlewareHandler<AuthedEnv> = defineMiddleware<AuthedEnv>(
     async (c, next) => {
       const user = await load(c, false);
       if (user.role !== 'admin') {
