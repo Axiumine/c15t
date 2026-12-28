@@ -27,6 +27,7 @@ their own "Security" heading and name the advisory.
 - Dependencies are updated to their latest minor and patch releases (`hono` 4.13.28, `@hono/node-server` 2.1.13,
   `postgres` 4.3.0, `better-auth` 1.7.32 and others). consent-api still answers 400 to an encoded dot segment in a
   path, but the server adapter now does it, with an empty body.
+- c15t is updated to 3.4.0 (`@c15t/schema` 3.2.1). It needs no database migration.
 
 ### Security
 
