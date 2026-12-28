@@ -39,8 +39,7 @@ interface AuthFailure {
 }
 
 export type AuthResult =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly failure: AuthFailure };
+  { readonly ok: true } | { readonly ok: false; readonly failure: AuthFailure };
 
 const OK: AuthResult = { ok: true };
 const fail = (kind: AuthFailureKind, message: string): AuthResult => ({
