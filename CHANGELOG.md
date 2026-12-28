@@ -16,6 +16,8 @@ their own "Security" heading and name the advisory.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-28
+
 ### Changed
 
 - The dashboard favicon is the project logo (a copy of `docs/images/logo.svg`) instead of a plain check mark.
@@ -371,7 +373,8 @@ First release. The project is pre-1.0: minor versions may contain breaking chang
   absolute checkout path reaching a shell command in `scripts/check-dco.test.mjs`.
 - The cursor pagination fuzz test no longer times out on a loaded CI runner.
 
-[Unreleased]: https://github.com/Axiumine/c15t/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Axiumine/c15t/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/Axiumine/c15t/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/Axiumine/c15t/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Axiumine/c15t/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Axiumine/c15t/compare/v0.1.0...v0.2.0
