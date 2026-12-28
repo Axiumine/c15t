@@ -15,6 +15,8 @@ Self-hosted cookie-consent backend and dashboard for websites that run on the sa
 - A private **dashboard** shows each website's consent data. It is a React single-page app with its own API, and it is never indexed by search engines. **Admins** see every website, create websites and user accounts, and decide which websites each user can see. **Users** log in with credentials an admin gave them, see only the websites assigned to them, and have read-only access.
 - Everything lives in a single **PostgreSQL** database on the existing **Patroni cluster** (5 nodes, etcd). The services run on **Node.js 26 LTS**, managed with **Yarn 4**. They sit behind **nginx** and **Cloudflare** and run under **systemd**. There is no Docker.
 
+**Warning:** the banner blocks only what the website marks for it, and adding the banner tag blocks no script by itself: see [Block scripts until consent](./docs/adding-a-website.md#block-scripts-until-consent).
+
 > Status: pre-1.0 (0.x, first release `v0.1.0`). The three services and the database layer are implemented and tested, but there is no 1.0 yet, so expect breaking changes between 0.x versions (see [`CHANGELOG.md`](./CHANGELOG.md)). Contributing: [`CONTRIBUTING.md`](./CONTRIBUTING.md). Reporting a vulnerability: [`SECURITY.md`](./SECURITY.md). Engineering rules for contributors and Claude Code: [`CLAUDE.md`](./CLAUDE.md).
 
 ## Architecture

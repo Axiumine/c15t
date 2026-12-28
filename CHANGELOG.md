@@ -19,6 +19,16 @@ their own "Security" heading and name the advisory.
 ### Changed
 
 - The dashboard favicon is the project logo (a copy of `docs/images/logo.svg`) instead of a plain check mark.
+- The Setup screen, `README.md` and `docs/adding-a-website.md` now warn that the banner blocks only what the website
+  marks for it, and show how to gate scripts until consent. See `docs/adding-a-website.md`, "Block scripts until
+  consent".
+
+### Fixed
+
+- The banner script tag now has `data-cfasync="false"` before `src`. Cloudflare ignores the attribute after `src`, so
+  Rocket Loader could delay the banner. If Rocket Loader is on, update the tag on websites that already have it.
+- The Setup screen and `docs/adding-a-website.md` gave the c15t v2 way to set `backendURL` for React. They now show
+  `mode: hosted({ backendURL })` for `@c15t/react` and `c15t.config.ts` for `@c15t/nextjs`.
 
 ## [0.4.0] - 2026-12-24
 
