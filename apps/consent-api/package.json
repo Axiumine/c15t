@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@c15t/backend": "3.3.0",
-    "@c15t/schema": "3.2.0",
+    "@c15t/schema": "3.2.1",
     "@consent/db": "workspace:*",
     "@consent/shared": "workspace:*",
     "@effect/sql-pg": "4.0.0",
