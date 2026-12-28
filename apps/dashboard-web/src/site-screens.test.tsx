@@ -131,6 +131,17 @@ test('setup screen: a placeholder while loading, then a retryable error, then th
   expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
 });
 
+test('setup screen: warns that the banner blocks only what the website marks', async () => {
+  mockFetch(asUser, route('GET /api/sites/shop', json(shopDetail)));
+  renderScreen(<SetupScreen siteKey="shop" />);
+  const warning = await screen.findByRole('alert');
+  expect(warning).toHaveTextContent('The banner blocks only what you mark for it');
+  expect(warning).toHaveTextContent('anything loaded the normal way runs before consent');
+  expect(screen.getByRole('region', { name: 'Gated script example' })).toHaveTextContent(
+    '<script type="text/plain" data-c15t-category="measurement"',
+  );
+});
+
 test('consent records: missing values show a dash, and an expiry is formatted', async () => {
   const validUntil = '2027-03-05T12:00:00.000Z';
   mockFetch(
