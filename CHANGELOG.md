@@ -16,6 +16,15 @@ their own "Security" heading and name the advisory.
 
 ## [Unreleased]
 
+### Changed
+
+- Semgrep is pinned to 1.190.0 (was 1.182.1), the same version as the other Axiumine repositories. The lockfile
+  `.github/ci-tools/semgrep/requirements.txt` is regenerated with `uv pip compile` (`opentelemetry-*` 1.37.0 to
+  1.45.3, which Semgrep 1.190.0 declares). Semgrep declares `mcp==1.29.0` and `wcmatch~=8.3`, which have
+  GHSA-qx49-fqc8-xw99 (HIGH) and GHSA-53pm-wgxf-c6qf, so the new `.github/ci-tools/semgrep/overrides.txt` keeps
+  `mcp` 1.30.0 and `wcmatch` 13.0 as before. `.github/ci-tools/semgrep/osv-scanner.toml` and its six obsolete
+  ignores are deleted. See `docs/security-scanning.md`.
+
 ## [0.4.1] - 2026-12-28
 
 ### Changed
