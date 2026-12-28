@@ -28,10 +28,12 @@ their own "Security" heading and name the advisory.
   `postgres` 4.3.0, `better-auth` 1.7.32 and others). consent-api still answers 400 to an encoded dot segment in a
   path, but the server adapter now does it, with an empty body.
 - c15t is updated to 3.4.0 (`@c15t/schema` 3.2.1). It needs no database migration.
+- `hono` is updated to 5.0.5, a major release, for the three apps. The guards use `defineMiddleware` in place of the
+  deprecated `createMiddleware`; the access tests pass unchanged. c15t keeps its own `hono` 4, now 4.13.28.
 
 ### Security
 
-- `hono` 4.13.28 fixes GHSA-fchq-xxfc-3c5m (its AWS Lambda adapters, which this platform does not use).
+- `hono` 4.13.28, also the copy c15t uses, fixes GHSA-fchq-xxfc-3c5m (its AWS Lambda adapters, which this platform does not use).
 - `semver` 6.3.2, a build-time dependency of the lockfile, fixes GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing).
 
 ## [0.4.1] - 2026-12-28

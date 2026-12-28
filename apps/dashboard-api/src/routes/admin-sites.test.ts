@@ -4,7 +4,7 @@
 import type { SiteRow } from '@consent/db';
 import { apiErrorSchema } from '@consent/shared';
 import { Hono } from 'hono';
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 import { expect, test } from 'vitest';
 import type { AuthedEnv } from '../authz.js';
 import { createErrorHandler } from '../error-handler.js';
@@ -49,7 +49,7 @@ function setup() {
     transaction: async <T>(run: (executor: typeof tx) => Promise<T>) => run(tx),
   };
   const authz = {
-    requireAdmin: createMiddleware<AuthedEnv>(async (c, next) => {
+    requireAdmin: defineMiddleware<AuthedEnv>(async (c, next) => {
       c.set('user', {
         id: 'admin-1',
         name: 'Admin',

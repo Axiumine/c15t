@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Axiumine
 
 import { bodyLimit } from 'hono/body-limit';
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 import { errorResponse } from './error-response.js';
 import { HttpError, type RequestContext } from './errors.js';
 
@@ -19,7 +19,7 @@ function originOf(url: string | undefined): string | undefined {
 }
 
 /** Headers on every response, errors and 404s included (docs/decisions.md D10). */
-export const responseHeaders = createMiddleware(async (c: RequestContext, next) => {
+export const responseHeaders = defineMiddleware(async (c: RequestContext, next) => {
   await next();
   c.header('X-Robots-Tag', 'noindex, nofollow');
   c.header('Cache-Control', 'no-store');
@@ -31,7 +31,7 @@ export const responseHeaders = createMiddleware(async (c: RequestContext, next) 
  * always sends Origin (or Referer) on a same-origin write.
  */
 export const originGuard = (trustedOrigin: string) =>
-  createMiddleware(async (c: RequestContext, next) => {
+  defineMiddleware(async (c: RequestContext, next) => {
     if (UNSAFE_METHODS.has(c.req.method)) {
       const origin = c.req.header('origin') ?? originOf(c.req.header('referer'));
       if (origin !== trustedOrigin) {

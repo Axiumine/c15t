@@ -5,7 +5,7 @@ import { type SiteRow, site, siteMember } from '@consent/db';
 import { siteKeySchema } from '@consent/shared';
 import { and, asc, eq } from 'drizzle-orm';
 import type { MiddlewareHandler } from 'hono';
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 import { type SessionUser, type SiteEnv, tenantScope } from './authz-types.js';
 import type { AppDatabase, Executor } from './db.js';
 import { notFound } from './errors.js';
@@ -43,7 +43,7 @@ export function createSiteAccessGuard(
   load: LoadUser,
   db: Pick<AppDatabase, 'primary'>,
 ): MiddlewareHandler<SiteEnv> {
-  return createMiddleware<SiteEnv>(async (c, next) => {
+  return defineMiddleware<SiteEnv>(async (c, next) => {
     const user = await load(c, false);
     const key = siteKeySchema.safeParse(c.req.param('siteKey'));
     const match = key.success
