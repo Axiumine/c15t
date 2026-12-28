@@ -144,8 +144,8 @@ describe('createPostgresListenerDriver', () => {
     const h = handlers();
     await createPostgresListenerDriver({ url: URL_C15T }).open(h);
 
-    only().options.onclose?.(1);
-    only().options.onclose?.(1);
+    only().options.onclose?.(1, new Error('gone'));
+    only().options.onclose?.(1, new Error('gone'));
 
     expect(h.onClose).toHaveBeenCalledTimes(1);
     expect(h.onClose.mock.calls[0]?.[0]).toBeInstanceOf(Error);
@@ -157,7 +157,7 @@ describe('createPostgresListenerDriver', () => {
     const session = await createPostgresListenerDriver({ url: URL_C15T }).open(h);
 
     await session.close();
-    only().options.onclose?.(1);
+    only().options.onclose?.(1, new Error('gone'));
 
     expect(only().sql.end).toHaveBeenCalledExactlyOnceWith({ timeout: 2 });
     expect(h.onClose).not.toHaveBeenCalled();
@@ -173,7 +173,7 @@ describe('createPostgresListenerDriver', () => {
     await expect(createPostgresListenerDriver({ url: URL_C15T }).open(h)).rejects.toBe(failure);
 
     expect(only().sql.end).toHaveBeenCalledExactlyOnceWith({ timeout: 0 });
-    only().options.onclose?.(1);
+    only().options.onclose?.(1, new Error('gone'));
     expect(h.onClose).not.toHaveBeenCalled();
   });
 
@@ -242,7 +242,7 @@ describe('SiteChangeListener on the postgres.js driver', () => {
     only().options.onnotify(SITE_CHANNEL, 'shop');
     expect(changes).toEqual(['shop']);
 
-    only().options.onclose?.(1);
+    only().options.onclose?.(1, new Error('gone'));
     await vi.waitFor(() => expect(connections).toHaveLength(2));
     await vi.waitFor(() => expect(resyncs).toBe(2));
     connections[1]?.options.onnotify(SITE_CHANNEL, 'blog');

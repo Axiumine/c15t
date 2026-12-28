@@ -24,6 +24,14 @@ their own "Security" heading and name the advisory.
   GHSA-qx49-fqc8-xw99 (HIGH) and GHSA-53pm-wgxf-c6qf, so the new `.github/ci-tools/semgrep/overrides.txt` keeps
   `mcp` 1.30.0 and `wcmatch` 13.0 as before. `.github/ci-tools/semgrep/osv-scanner.toml` and its six obsolete
   ignores are deleted. See `docs/security-scanning.md`.
+- Dependencies are updated to their latest minor and patch releases (`hono` 4.13.28, `@hono/node-server` 2.1.13,
+  `postgres` 4.3.0, `better-auth` 1.7.32 and others). consent-api still answers 400 to an encoded dot segment in a
+  path, but the server adapter now does it, with an empty body.
+
+### Security
+
+- `hono` 4.13.28 fixes GHSA-fchq-xxfc-3c5m (its AWS Lambda adapters, which this platform does not use).
+- `semver` 6.3.2, a build-time dependency of the lockfile, fixes GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing).
 
 ## [0.4.1] - 2026-12-28
 
