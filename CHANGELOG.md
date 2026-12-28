@@ -23,6 +23,11 @@ their own "Security" heading and name the advisory.
   marks for it, and show how to gate scripts until consent. See `docs/adding-a-website.md`, "Block scripts until
   consent".
 
+### Fixed
+
+- The banner script tag now has `data-cfasync="false"` before `src`. Cloudflare ignores the attribute after `src`, so
+  Rocket Loader could delay the banner. If Rocket Loader is on, update the tag on websites that already have it.
+
 ## [0.4.0] - 2026-12-24
 
 **Upgrade note.** The migration `0002_world_presets` only widens the check on `app.site.policy_preset`, so release
