@@ -343,15 +343,20 @@ describe('cross-tenant isolation', () => {
     expect(reply.json()).toEqual({ error: { code: 'NOT_FOUND', message: 'Not found.' } });
   });
 
-  test.each([
-    `/s/${keyA}/../${keyB}/init`,
-    `/s/${keyA}/%2e%2e/${keyB}/init`,
-    `/s/${keyA}/..%2f${keyB}/init`,
-    `/s/${keyA}/a%5cb`,
-  ])('the path %s is rejected before routing', async (path) => {
-    const reply = await send(path, { headers: visit(domainA) });
+  test.each([`/s/${keyA}/../${keyB}/init`, `/s/${keyA}/..%2f${keyB}/init`, `/s/${keyA}/a%5cb`])(
+    'the path %s is rejected before routing',
+    async (path) => {
+      const reply = await send(path, { headers: visit(domainA) });
+      expect(reply.status).toBe(400);
+      expect(reply.json()).toMatchObject({ error: { code: 'BAD_REQUEST' } });
+    },
+  );
+
+  // @hono/node-server refuses an encoded dot segment itself, before the app, with an empty body.
+  test('an encoded dot segment is rejected by the server adapter', async () => {
+    const reply = await send(`/s/${keyA}/%2e%2e/${keyB}/init`, { headers: visit(domainA) });
     expect(reply.status).toBe(400);
-    expect(reply.json()).toMatchObject({ error: { code: 'BAD_REQUEST' } });
+    expect(reply.text).toBe('');
   });
 
   test('a peer that is not a trusted proxy gets no geo and no forwarded address', async () => {

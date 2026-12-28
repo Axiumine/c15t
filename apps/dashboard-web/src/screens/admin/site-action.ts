@@ -4,6 +4,4 @@
 import type { Site } from '@consent/shared';
 
 export type SiteAction =
-  | { kind: 'create' }
-  | { kind: 'edit'; site: Site }
-  | { kind: 'status'; site: Site };
+  { kind: 'create' } | { kind: 'edit'; site: Site } | { kind: 'status'; site: Site };
