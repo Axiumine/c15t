@@ -140,6 +140,8 @@ test('setup screen: warns that the banner blocks only what the website marks', a
   expect(screen.getByRole('region', { name: 'Gated script example' })).toHaveTextContent(
     '<script type="text/plain" data-c15t-category="measurement"',
   );
+  // The c15t v3 React API: the backend URL belongs to the hosted() mode.
+  expect(screen.getByText("mode: hosted({ backendURL: '/api/c15t' })")).toBeInTheDocument();
 });
 
 test('consent records: missing values show a dash, and an expiry is formatted', async () => {

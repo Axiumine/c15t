@@ -15,6 +15,25 @@ import {
 const GATED_SCRIPT_EXAMPLE =
   '<script type="text/plain" data-c15t-category="measurement" src="https://vendor.example/analytics.js"></script>';
 
+function GatedScripts() {
+  return (
+    <>
+      <Alert variant="warning">
+        <AlertTitle>The banner blocks only what you mark for it</AlertTitle>
+        <AlertDescription>
+          The banner tag blocks no script by itself. Change each analytics or ad script to a gated
+          tag, as below. Give each iframe <code className="font-mono">data-src</code> and{' '}
+          <code className="font-mono">data-category</code> instead of{' '}
+          <code className="font-mono">src</code>. Remove the original tags and CMS plugins: anything
+          loaded the normal way runs before consent. Gated scripts run at once for visitors who are
+          not asked to opt in.
+        </AlertDescription>
+      </Alert>
+      <CodeBlock title="Gated script example" code={GATED_SCRIPT_EXAMPLE} />
+    </>
+  );
+}
+
 export function SetupSnippets({ site }: Readonly<{ site: SiteDetail }>) {
   return (
     <Card>
@@ -38,23 +57,17 @@ export function SetupSnippets({ site }: Readonly<{ site: SiteDetail }>) {
           on a page with no tagged scripts records only <code className="font-mono">necessary</code>
           , and the opt-in rate per purpose on the Stats page stays empty.
         </p>
-        <Alert variant="warning">
-          <AlertTitle>The banner blocks only what you mark for it</AlertTitle>
-          <AlertDescription>
-            The banner tag blocks no script by itself. Change each analytics or ad script to a gated
-            tag, as below. Give each iframe <code className="font-mono">data-src</code> and{' '}
-            <code className="font-mono">data-category</code> instead of{' '}
-            <code className="font-mono">src</code>. Remove the original tags and CMS plugins:
-            anything loaded the normal way runs before consent. Gated scripts run at once for
-            visitors who are not asked to opt in.
-          </AlertDescription>
-        </Alert>
-        <CodeBlock title="Gated script example" code={GATED_SCRIPT_EXAMPLE} />
+        <GatedScripts />
         <CodeBlock title="Server-side client" code={site.setup.serverClient} />
         <p className="text-xs text-muted-foreground">
-          Framework packages (such as <code className="font-mono">@c15t/react</code>) take{' '}
-          <code className="font-mono">backendURL: '{site.setup.backendUrl}'</code> instead of the
-          script tag. Register their vendor scripts in c15t's{' '}
+          Framework packages replace the script tag. With{' '}
+          <code className="font-mono">@c15t/react</code>, set{' '}
+          <code className="font-mono">{`mode: hosted({ backendURL: '${site.setup.backendUrl}' })`}</code>{' '}
+          in the <code className="font-mono">options</code> of{' '}
+          <code className="font-mono">ConsentProvider</code>. With{' '}
+          <code className="font-mono">@c15t/nextjs</code>, set{' '}
+          <code className="font-mono">backendURL: '{site.setup.backendUrl}'</code> in{' '}
+          <code className="font-mono">c15t.config.ts</code>. Register vendor scripts in c15t's{' '}
           <code className="font-mono">scripts</code> list. The server-side client reads its API key
           from the environment.
         </p>

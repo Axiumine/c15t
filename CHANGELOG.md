@@ -27,6 +27,8 @@ their own "Security" heading and name the advisory.
 
 - The banner script tag now has `data-cfasync="false"` before `src`. Cloudflare ignores the attribute after `src`, so
   Rocket Loader could delay the banner. If Rocket Loader is on, update the tag on websites that already have it.
+- The Setup screen and `docs/adding-a-website.md` gave the c15t v2 way to set `backendURL` for React. They now show
+  `mode: hosted({ backendURL })` for `@c15t/react` and `c15t.config.ts` for `@c15t/nextjs`.
 
 ## [0.4.0] - 2026-12-24
 
