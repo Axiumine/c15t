@@ -20,7 +20,7 @@ blob-report
 .pnp.*
 *.log
 
-# Qodana results of `yarn qodana` (scripts/qodana.sh): SARIF, an HTML report and logs
+# Qodana result directory (leftovers of local scans; Qodana runs in CI only)
 .qodana/
 
 # StrykerJS (`yarn mutation`): the sandbox copy of the tree and the reports (docs/quality-gates.md)

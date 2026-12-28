@@ -1,6 +1,6 @@
 name: Changes
 
-# Called by ci.yml, codeql.yml, security-scan.yml, dependency-review.yml and qodana.yml (`uses:`). Says whether a
+# Called by ci.yml, codeql.yml, security-scan.yml and dependency-review.yml (`uses:`). Says whether a
 # pull request changes documentation only, so that they skip the jobs that a documentation change cannot affect.
 # See scripts/ci-changes.mjs for the rule: anything but "a pull request of Markdown files and docs/ images" is
 # `false`, an error included, so a doubt runs the whole CI.
@@ -25,7 +25,9 @@ jobs:
     name: Changes
     # A GitHub-hosted VM, not the self-hosted runners: it takes seconds, and it must not wait in the queue of the
     # jobs it decides about. The pull request's merge commit and its first parent are all it needs.
-    runs-on: ubuntu-24.04
+    # Exception: a Dependabot pull request runs it on the CI runners outside the LAN (label dependabot-ci), like every
+    # other job it starts, so there it can wait behind those jobs.
+    runs-on: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && 'dependabot-ci' || 'ubuntu-24.04' }}
     timeout-minutes: 5
     outputs:
       docs_only: ${{ steps.diff.outputs.docs_only }}

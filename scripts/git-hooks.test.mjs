@@ -2,12 +2,20 @@
 // Copyright (C) 2026 Axiumine
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { hasSignoff, installHooks, isSignoffLine, main, run } from './git-hooks.mjs';
+import {
+  hasSignoff,
+  installHooks,
+  isSignoffLine,
+  main,
+  run,
+  secretKind,
+  stagedSecrets,
+} from './git-hooks.mjs';
 
 const script = fileURLToPath(new URL('./git-hooks.mjs', import.meta.url));
 
@@ -173,6 +181,7 @@ function cli(argv, files = {}) {
     err: (text) => err.push(text),
     read: (file) => lookup(files, file, ''),
     install: () => 'git hooks: stand-in',
+    secrets: () => lookup(files, 'secrets', []),
   });
   return { status, out, err };
 }
@@ -218,4 +227,116 @@ test('the command line entry point exits with the status of main', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// The fake secrets are put together at run time, so that no scanner finds one in this file.
+const fake = (prefix, length, fill = 'A') => `${prefix}${fill.repeat(length)}`;
+const dashes = '-'.repeat(5);
+
+test('secretKind recognises keys and tokens, and leaves placeholders alone', () => {
+  for (const line of [
+    `${dashes}BEGIN OPENSSH PRIVATE KEY${dashes}`,
+    fake('AKIA', 16),
+    fake('ghp_', 36),
+    fake('github_pat_', 60),
+    fake('npm_', 36),
+    fake('AGE-SECRET-KEY-1', 20),
+    fake('BETTER_AUTH_SECRET=', 32, 'f'),
+    fake('export QODANA_TOKEN="', 40, 'e'),
+    fake('# BETTER_AUTH_SECRET=', 32, 'f'),
+    fake('  BETTER_AUTH_SECRET: ', 32, 'f'),
+    `${fake('  "C15T_ADMIN_API_KEY": "', 32, 'f')}",`,
+    fake('Environment=PGPASSWORD=', 24, 'f'),
+    `${fake('DATABASE_URL_DASHBOARD=postgresql://dashboard:', 24, 'f')}@db.internal:5432/c15t`,
+  ]) {
+    assert.notEqual(secretKind(line), null, line.slice(0, 12));
+  }
+  for (const line of [
+    '',
+    'BETTER_AUTH_SECRET=',
+    '# BETTER_AUTH_SECRET=',
+    'BETTER_AUTH_SECRET: z.string().min(32),',
+    ['C15T_ADMIN_API_KEY: ', '{{ secrets.C15T_ADMIN_API_KEY }}'].join('$'),
+    'DATABASE_URL_C15T=postgresql://c15t_api:<password>@db.internal/c15t',
+    `${fake('DATABASE_URL_C15T=postgresql://c15t_api:test-', 24)}@localhost/c15t`,
+    'DATABASE_URL_C15T=',
+    'PGPASSWORD=ci-only-throwaway-admin-password',
+    ['PGPASSWORD=', '{{ env.CI_PG_ADMIN_PASSWORD }}'].join('$'),
+    fake('BETTER_AUTH_SECRET=test-', 32),
+    fake('ghp_', 10),
+  ]) {
+    assert.equal(secretKind(line), null, line);
+  }
+});
+
+/** A throwaway repository with `files` staged; returns what the guard says about it. */
+function stage(files, prepare = () => {}) {
+  const root = mkdtempSync(join(tmpdir(), 'c15t-secrets-'));
+  try {
+    assert.equal(run('git', ['init', '--quiet'], { cwd: root }).status, 0);
+    prepare(root);
+    for (const [name, text] of Object.entries(files)) {
+      mkdirp(dirname(join(root, name)));
+      put(join(root, name), text);
+    }
+    assert.equal(run('git', ['add', '--force', '--all'], { cwd: root }).status, 0);
+    return stagedSecrets({ root });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('stagedSecrets names a secret file and an added secret, and never prints the value', () => {
+  const token = fake('ghp_', 36);
+  const found = stage({
+    '.env': 'A=1\n',
+    'certs/server.pem': 'x\n',
+    'src/a.ts': `const a = '${token}';\nconst b = '${token}';\n`,
+    'env.example': '# QODANA_TOKEN=\n',
+    'empty.txt': '',
+  });
+  assert.deepEqual(found, [
+    '.env: a secret file must not be committed',
+    'certs/server.pem: a secret file must not be committed',
+    'src/a.ts: looks like it adds a GitHub token',
+  ]);
+  assert.ok(!found.join(' ').includes(token));
+  assert.deepEqual(stage({ 'a.txt': '++ plain\n' }), []);
+});
+
+test('stagedSecrets looks past a NUL byte, a space before a name and a symlink that becomes a file', () => {
+  const token = fake('ghp_', 36);
+  assert.deepEqual(stage({ 'blob.bin': `\0\n${token}\n` }), [
+    'blob.bin: looks like it adds a GitHub token',
+  ]);
+  assert.deepEqual(stage({ ' lead.txt': `${token}\n` }), [
+    ' lead.txt: looks like it adds a GitHub token',
+  ]);
+  const commitLink = (root) => {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixture in a temporary directory
+    symlinkSync('nowhere', join(root, 'key'));
+    const git = (...args) =>
+      run('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.org', ...args], { cwd: root });
+    assert.equal(git('add', 'key').status, 0);
+    assert.equal(git('commit', '--quiet', '--no-verify', '-m', 'link').status, 0);
+    rmSync(join(root, 'key'));
+  };
+  assert.deepEqual(stage({ key: `${token}\n` }, commitLink), [
+    'key: looks like it adds a GitHub token',
+  ]);
+});
+
+test('stagedSecrets refuses to pass when git cannot be read', () => {
+  assert.throws(
+    () => stagedSecrets({ exec: () => ({ status: 128, stdout: '' }) }),
+    /could not read the staged change/,
+  );
+});
+
+test('main secrets exits 0 on a clean change and 1 with the finding and the way out', () => {
+  assert.deepEqual(cli(['secrets']), { status: 0, out: [], err: [] });
+  const bad = cli(['secrets'], { secrets: ['.env: a secret file must not be committed'] });
+  assert.equal(bad.status, 1);
+  assert.match(bad.err.join('\n'), /\.env: a secret file/);
+  assert.match(bad.err.join('\n'), /LEFTHOOK_EXCLUDE=secrets/);
 });

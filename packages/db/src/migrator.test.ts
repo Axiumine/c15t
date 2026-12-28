@@ -110,9 +110,9 @@ describe('applyMigrations through postgresExecutor', () => {
   });
 
   test('applies every migration through the adapter and records them in the journal', async () => {
-    expect(firstRun).toEqual({ applied: 2 });
+    expect(firstRun).toEqual({ applied: 3 });
     const journal = await executor.query('select count(*)::int as n from app.__drizzle_migrations');
-    expect(journal).toEqual([{ n: 2 }]);
+    expect(journal).toEqual([{ n: 3 }]);
     const tables = await executor.query(
       "select table_name from information_schema.tables where table_schema = 'app' and table_name = 'site'",
     );

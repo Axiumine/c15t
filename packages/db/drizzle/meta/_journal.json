@@ -15,6 +15,13 @@
       "when": 1793362901123,
       "tag": "0001_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798103500639,
+      "tag": "0002_world_presets",
+      "breakpoints": true
     }
   ]
 }

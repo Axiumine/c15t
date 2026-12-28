@@ -47,7 +47,7 @@ export const shopDetail: SiteDetail = {
     nginx: 'set $c15t_site shop;\ninclude snippets/c15t.conf;',
     backendUrl: '/api/c15t',
     scriptTag:
-      '<script src="/api/c15t/c15t.js" data-cfasync="false" data-categories="measurement,marketing"></script>',
+      '<script data-cfasync="false" src="/api/c15t/c15t.js" data-categories="measurement,marketing"></script>',
     serverClient: "const c15t = createC15tClient({ baseUrl: '/s/shop' });",
   },
 };

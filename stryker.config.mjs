@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Axiumine
 
 /*
- * StrykerJS mutation testing: `yarn mutation`. Weekly in CI (.github/workflows/mutation.yml), never a
+ * StrykerJS mutation testing: `yarn mutation`. In CI for a release (.github/workflows/mutation.yml), never a
  * pull-request check. What it measures, how to read it and the measured scores: docs/quality-gates.md.
  */
 

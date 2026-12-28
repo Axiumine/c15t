@@ -70,7 +70,7 @@ exports[`API response snapshots (pglite) > behavior > GET /api/sites and /api/si
         "backendUrl": "/api/c15t",
         "nginx": "set $c15t_site <run>-snap;
 include snippets/c15t.conf;",
-        "scriptTag": "<script src="/api/c15t/c15t.js" data-cfasync="false" data-categories="measurement,marketing"></script>",
+        "scriptTag": "<script data-cfasync="false" src="/api/c15t/c15t.js" data-categories="measurement,marketing"></script>",
         "serverClient": "import { createC15tClient } from '@c15t/node-sdk';
 
 const c15t = createC15tClient({

@@ -1,0 +1,37 @@
+name: PR-Agent
+
+on:
+  pull_request:
+    # Every pull request, whatever branch it asks to merge into.
+    types: [opened, reopened, ready_for_review, review_requested, synchronize]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  pr-agent:
+    # Owner: no PR-Agent review on Dependabot pull requests.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    # Your fork's (or copy of) .github/workflows/pr-agent-review.yml (site.env: QODO_WORKFLOW), at a protected version tag or a commit.
+    uses: Axiumine/qodo-stack/.github/workflows/pr-agent-review.yml@v1
+    secrets:
+      PR_AGENT_API_BASE: ${{ secrets.PR_AGENT_API_BASE }}
+      PR_AGENT_API_KEY: ${{ secrets.PR_AGENT_API_KEY }}
+      PR_AGENT_CA_CERT: ${{ secrets.PR_AGENT_CA_CERT }}
+      PR_AGENT_APP_PRIVATE_KEY: ${{ secrets.PR_AGENT_APP_PRIVATE_KEY }}
+
+  # The review is skipped on Dependabot pull requests, so this job reports the required check "pr-agent / Review" there.
+  # The name is an expression, so that the skipped job of every other event never takes the name of the real check.
+  dependabot-review-check:
+    name: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && 'pr-agent / Review' || 'pr-agent placeholder' }}
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: dependabot-ci
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: echo "PR-Agent does not review Dependabot pull requests (owner's decision)."

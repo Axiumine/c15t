@@ -65,7 +65,7 @@ export default defineConfig([
     // Local tooling directories (git-ignored); .claude/ also holds other git worktrees.
     '.claude/',
     '.playwright-mcp/',
-    // Results of `yarn qodana` (SARIF, an HTML report with bundled scripts, logs); git-ignored.
+    // Leftover Qodana result directories of local scans (SARIF, an HTML report, logs); git-ignored.
     '.qodana/',
     // StrykerJS sandbox and reports of `yarn mutation`; git-ignored (an aborted run leaves the sandbox).
     '.stryker-tmp/',

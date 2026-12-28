@@ -3,7 +3,7 @@
 // Copyright (C) 2026 Axiumine
 
 // Tells the CI workflows whether a pull request changes documentation only, so that they skip the jobs
-// that cannot be affected (database tests, build, static analysis, CodeQL, Semgrep, Qodana, dependency
+// that cannot be affected (database tests, build, static analysis, CodeQL, Semgrep, dependency
 // review). Called by .github/workflows/changes.yml, which the other workflows `need`.
 //
 //   node scripts/ci-changes.mjs   prints "docs_only=true|false" and appends it to $GITHUB_OUTPUT

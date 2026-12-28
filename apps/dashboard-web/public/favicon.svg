@@ -1,1 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>Consent dashboard</title><rect width="32" height="32" rx="7" fill="#2563eb"/><path d="M9 17.5 14 22.5 23.5 10.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="logo-title">
+  <title id="logo-title">c15t Consent Platform</title>
+  <defs>
+    <mask id="bite">
+      <rect width="512" height="512" fill="#fff"/>
+      <circle cx="392" cy="136" r="66" fill="#000"/>
+      <circle cx="312" cy="96" r="30" fill="#000"/>
+      <circle cx="424" cy="216" r="30" fill="#000"/>
+    </mask>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#2563eb"/>
+  <circle cx="256" cy="264" r="164" fill="#fff" mask="url(#bite)"/>
+  <g fill="#2563eb">
+    <circle cx="196" cy="172" r="15"/>
+    <circle cx="154" cy="322" r="12"/>
+    <circle cx="356" cy="332" r="14"/>
+    <circle cx="222" cy="384" r="12"/>
+  </g>
+  <path d="M184 272 238 326 338 206" fill="none" stroke="#2563eb" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

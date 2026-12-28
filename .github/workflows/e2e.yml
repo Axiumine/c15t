@@ -1,0 +1,96 @@
+name: End to end
+
+# The heavy suites that need a browser or containers, at a release and on demand only (docs/decisions.md D12):
+# release.yml calls this workflow on the tagged commit and builds nothing unless both jobs pass.
+#   Playwright  `yarn test:e2e`, the real stack in Chromium (docs/e2e.md), against a throwaway PostgreSQL and
+#               the nginx test container. The screenshot spec is not part of it (visual.yml).
+#   nginx       infra/test/nginx-snippet.test.sh, the real nginx snippets in a container.
+# Both run on GitHub-hosted VMs: they need Docker, and Chromium's system libraries need root.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # .yarnrc.yml sets the same values; they are repeated here so CI does not depend on that file.
+  YARN_NODE_LINKER: node-modules
+  YARN_ENABLE_TELEMETRY: "0"
+
+jobs:
+  playwright:
+    name: Playwright
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # Throwaway administrator password of a container that only this job can reach.
+      CI_PG_ADMIN_PASSWORD: ci-only-throwaway-admin-password
+      TZ: UTC
+      # The same image and digest as the test job in ci.yml (see docs/dependency-policy.md for how it is bumped).
+      PG_IMAGE: postgres:19@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+      # Unique per run, so the last step can remove it.
+      PG_CONTAINER: c15t-e2e-pg-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up toolchain
+        uses: ./.github/actions/setup
+
+      # A script, not `services:`: the port is random and above 50000, never 5432 (CLAUDE.md, "Network
+      # configuration"). The script sets PGPORT.
+      - name: Start PostgreSQL
+        env:
+          POSTGRES_PASSWORD: ${{ env.CI_PG_ADMIN_PASSWORD }}
+        run: bash scripts/ci-start-postgres.sh
+
+      # Creates the roles and schemas, applies the c15t and app migrations and exports
+      # DATABASE_URL_C15T, DATABASE_URL_DASHBOARD and C15T_ADMIN_API_KEY with every secret masked.
+      - name: Bootstrap the database
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGPASSWORD: ${{ env.CI_PG_ADMIN_PASSWORD }}
+        run: bash scripts/ci-bootstrap-db.sh
+
+      # The Better Auth secret of the throwaway stack, masked before it is exported.
+      - name: Create the session secret
+        run: |
+          set -euo pipefail
+          secret=$(openssl rand -hex 32)
+          echo "::add-mask::${secret}"
+          echo "BETTER_AUTH_SECRET=${secret}" >> "$GITHUB_ENV"
+
+      # The Chromium that matches the pinned @playwright/test. `--with-deps` installs its system libraries
+      # from the Ubuntu archive with apt, unpinned (docs/dependency-policy.md).
+      - name: Install Chromium
+        run: yarn playwright install --with-deps chromium
+
+      # No trace or report is uploaded: they hold the cookies and one-time passwords of the throwaway stack,
+      # and artifacts of a public repository are public. The list reporter puts the failure in the log.
+      - name: Run the end-to-end suite
+        run: yarn test:e2e
+
+      - name: Stop PostgreSQL
+        if: ${{ always() }}
+        run: docker rm --force "${PG_CONTAINER}" > /dev/null 2>&1 || true
+
+  nginx:
+    name: nginx snippets (container)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the nginx snippets
+        run: bash infra/test/nginx-snippet.test.sh

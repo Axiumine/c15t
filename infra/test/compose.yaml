@@ -8,7 +8,7 @@
 # Only the five variables below enter the container, never the rest of the root env file.
 services:
   nginx:
-    image: nginx:stable-alpine
+    image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     network_mode: host
     environment:
       NGINX_TEST_PORT: ${NGINX_TEST_PORT:?set in infra/test/test.env}
@@ -38,7 +38,7 @@ services:
 
   stub:
     profiles: [stub]
-    image: nginx:stable-alpine
+    image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     network_mode: host
     environment:
       CONSENT_API_HOST: ${CONSENT_API_HOST:?}

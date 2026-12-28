@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for Claude Code working in this repo. The product overview is in `README.md`, the decisions (D1–D11) in `docs/decisions.md` and the setup in `docs/getting-started.md`; this file covers how to work on the code.
+Guidance for Claude Code working in this repo. The product overview is in `README.md`, the decisions (D1–D12) in `docs/decisions.md` and the setup in `docs/getting-started.md`; this file covers how to work on the code.
 
 ## Project
 
@@ -56,12 +56,11 @@ yarn c15t:migrate        # @c15t/cli self-host migrate --config ./c15t-backend.c
 yarn admin:create --email you@example.com   # bootstrap first admin, prints a one-time password
 yarn semgrep             # scripts/semgrep.sh: registry rule sets, exit 1 on any finding (skips with exit 0 when semgrep is missing and CI is unset)
 yarn trivy               # scripts/trivy.sh: trivy fs vuln,secret,misconfig, HIGH/CRITICAL fail, .trivyignore needs exp: dates (same skip rule); see docs/security-scanning.md
-yarn qodana              # scripts/qodana.sh: JetBrains Qodana on a copy of the tree; needs QODANA_TOKEN (dotenv file, or Infisical through the INFISICAL_* variables, scripts/infisical-secret.mjs), Docker and the qodana CLI, refuses otherwise; advisory, never run with a token yet (docs/security-scanning.md)
 yarn build && infra/deploy.sh               # yarn workspaces foreach -Apt run build; systemd restart
 scripts/verify-reproducible-build.sh       # two clean builds of HEAD in different dirs/time zones; every dist/ and release file must match (CI job "Reproducible build")
 ```
 
-The other gates (`yarn test:coverage` at 100%, `knip`, `type-coverage`, `fta`, `code-caps`, whose ratchet `--update` only lowers the baseline, `mutation`, `test:scripts-coverage`) are described in `docs/quality-gates.md`; lefthook runs the whole set before a push.
+The other gates (`yarn test:coverage` at 100%, `knip`, `type-coverage`, `fta`, `code-caps`, whose ratchet `--update` only lowers the baseline, `mutation`, `test:scripts-coverage`) are described in `docs/quality-gates.md`. The Git hooks are light (docs/decisions.md D12): a secret guard, format and lint before a commit, types and static checks before a push, **no test**. CI runs the tests with coverage on every pull request; a `v*` tag also runs Qodana (CI only, there is no local Qodana), mutation testing, the Playwright suite and the nginx container test, and publishes nothing unless all pass.
 
 Run `yarn typecheck && yarn lint && yarn lint:eslint && yarn test` before you call a task done. ESLint (`eslint.config.mjs`) is a zero-findings gate: fix the finding, or silence a proven false positive on that line with `// eslint-disable-next-line <rule> -- <reason>`; never add a file-wide or rule-wide disable. Biome owns the rules both tools have (`no-explicit-any`, non-null assertions, unused variables, the React hooks rules).
 

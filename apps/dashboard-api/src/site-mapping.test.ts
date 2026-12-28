@@ -12,13 +12,13 @@ test('the nginx snippet is exactly the two lines of docs/adding-a-website.md', (
 test('the frontend snippets use the same-origin path', () => {
   const setup = siteSetup('shop');
   expect(setup.backendUrl).toBe('/api/c15t');
-  expect(setup.scriptTag).toMatch(/^<script src="\/api\/c15t\/c15t\.js" data-cfasync="false" /);
+  expect(setup.scriptTag).toMatch(/^<script data-cfasync="false" src="\/api\/c15t\/c15t\.js" /);
 });
 
 test('the banner script tag declares the categories, or "Accept All" records only necessary', () => {
   const { scriptTag } = siteSetup('shop');
   expect(scriptTag).toBe(
-    '<script src="/api/c15t/c15t.js" data-cfasync="false" data-categories="measurement,marketing"></script>',
+    '<script data-cfasync="false" src="/api/c15t/c15t.js" data-categories="measurement,marketing"></script>',
   );
   // Every declared category is a c15t category, and never the always-on one.
   const declared = /data-categories="([^"]+)"/.exec(scriptTag)?.[1]?.split(',') ?? [];

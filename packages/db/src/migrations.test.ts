@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Axiumine
 
 import { fileURLToPath } from 'node:url';
+import { POLICY_PRESETS } from '@consent/shared';
 import { PGlite } from '@electric-sql/pglite';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -53,12 +54,12 @@ afterAll(async () => {
 
 describe('applyMigrations', () => {
   test('applies every migration once, then is a no-op', async () => {
-    expect(firstRun.applied).toBe(2);
+    expect(firstRun.applied).toBe(3);
     await expect(applyMigrations(pgliteExecutor(client), { migrationsFolder })).resolves.toEqual({
       applied: 0,
     });
     const journal = await client.query('select count(*)::int as n from app.__drizzle_migrations');
-    expect(journal.rows).toEqual([{ n: 2 }]);
+    expect(journal.rows).toEqual([{ n: 3 }]);
   });
 
   test('works without CREATE on the database (no CREATE SCHEMA statement)', async () => {
@@ -129,6 +130,14 @@ describe('site', () => {
         db.insert(site).values({ ...validSite('star-sub'), domains: ['*.example.com'] }),
       ),
     ).toBe('23514');
+  });
+
+  test.each(POLICY_PRESETS)('accepts the %s preset', async (policyPreset) => {
+    const [row] = await db
+      .insert(site)
+      .values({ ...validSite(`p-${policyPreset}`), policyPreset })
+      .returning();
+    expect(row?.policyPreset).toBe(policyPreset);
   });
 
   test('rejects an unknown preset or status', async () => {

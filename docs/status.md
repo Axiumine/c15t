@@ -25,10 +25,10 @@ Still open:
 - The internal DNS names (the primary, and the replicas if a replica name exists) and the TTL of the primary record.
 - Whether the cluster runs Patroni `synchronous_mode`. Without it, a failover can lose the last few consent saves.
 - The primary's `max_connections`, and how much of it this platform may use.
-- Which policy presets the websites need (EU opt-in only, or also US opt-out and others).
+- Which [policy preset](./adding-a-website.md#policy-presets) each website needs (EU opt-in only, also US opt-out, opt-in for everyone, or each country's rule). A legal decision.
 - Whether users should edit banner texts and translations, or stay strictly read-only.
 - Which LAN hosts, if any, need to reach consent-api directly. That decides `CONSENT_API_HOST` and whether consent-api needs internal TLS for SDK calls.
 - Whether any website will ever live outside this server and LAN. That would need a public fallback hostname, which D1 does not cover.
-- Whether region-level rules (US states, for example) are needed. If they are, enable Cloudflare's visitor location headers on every zone.
+- Whether region-level rules (US states, Quebec) are needed. If they are, enable Cloudflare's visitor location headers on every zone.
 - Which Cloudflare plan each zone is on. On the Free plan, Bot Fight Mode cannot be skipped for a single path, so check that it does not challenge `/api/c15t/*`.
 - Cloudflare's own cookies (`__cf_bm`, `cf_clearance`) need to be listed in each site's cookie policy as strictly necessary.

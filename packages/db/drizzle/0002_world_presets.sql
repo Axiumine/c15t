@@ -1,0 +1,2 @@
+ALTER TABLE "app"."site" DROP CONSTRAINT "site_policy_preset_check";--> statement-breakpoint
+ALTER TABLE "app"."site" ADD CONSTRAINT "site_policy_preset_check" CHECK ("app"."site"."policy_preset" in ('eu-opt-in', 'eu-us-opt-out', 'global-preferences', 'world-opt-in', 'world-minimum'));

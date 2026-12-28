@@ -34,7 +34,7 @@ export function siteSetup(siteKey: string): SiteSetup {
   return {
     nginx: `set $c15t_site ${siteKey};\ninclude snippets/c15t.conf;`,
     backendUrl: '/api/c15t',
-    scriptTag: `<script src="/api/c15t/c15t.js" data-cfasync="false" data-categories="${DEFAULT_BANNER_CATEGORIES.join(',')}"></script>`,
+    scriptTag: `<script data-cfasync="false" src="/api/c15t/c15t.js" data-categories="${DEFAULT_BANNER_CATEGORIES.join(',')}"></script>`,
     serverClient: [
       "import { createC15tClient } from '@c15t/node-sdk';",
       '',
