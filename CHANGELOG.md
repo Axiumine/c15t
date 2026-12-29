@@ -16,6 +16,8 @@ their own "Security" heading and name the advisory.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-29
+
 ### Changed
 
 - Semgrep is pinned to 1.190.0 (was 1.182.1), the same version as the other Axiumine repositories. The lockfile
@@ -24,7 +26,7 @@ their own "Security" heading and name the advisory.
   GHSA-qx49-fqc8-xw99 (HIGH) and GHSA-53pm-wgxf-c6qf, so the new `.github/ci-tools/semgrep/overrides.txt` keeps
   `mcp` 1.30.0 and `wcmatch` 13.0 as before. `.github/ci-tools/semgrep/osv-scanner.toml` and its six obsolete
   ignores are deleted. See `docs/security-scanning.md`.
-- Dependencies are updated to their latest minor and patch releases (`hono` 4.13.28, `@hono/node-server` 2.1.13,
+- Dependencies are updated to their latest minor and patch releases (`@hono/node-server` 2.1.13,
   `postgres` 4.3.0, `better-auth` 1.7.32 and others). consent-api still answers 400 to an encoded dot segment in a
   path, but the server adapter now does it, with an empty body.
 - c15t is updated to 3.4.0 (`@c15t/schema` 3.2.1). It needs no database migration.
@@ -393,7 +395,8 @@ First release. The project is pre-1.0: minor versions may contain breaking chang
   absolute checkout path reaching a shell command in `scripts/check-dco.test.mjs`.
 - The cursor pagination fuzz test no longer times out on a loaded CI runner.
 
-[Unreleased]: https://github.com/Axiumine/c15t/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/Axiumine/c15t/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/Axiumine/c15t/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/Axiumine/c15t/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/Axiumine/c15t/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Axiumine/c15t/compare/v0.2.0...v0.3.0
