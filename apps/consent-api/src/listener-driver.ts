@@ -23,7 +23,7 @@ function sessionOf(sql: postgres.Sql, latch: Latch): ListenerSession {
 /**
  * One dedicated postgres.js connection that has issued `LISTEN`. It must never reconnect on its
  * own: a fresh connection has no `LISTEN`. So a close ends the session (`onClose`) and the
- * listener opens a new one. `target_session_attrs` keeps it off a standby, TCP keepalive finds a
+ * listener opens a new one. `target_session_attrs: 'primary'` keeps it off a standby, TCP keepalive finds a
  * dead peer, and `ping` catches a node that was demoted without dropping the connection.
  */
 export function createPostgresListenerDriver(options: PostgresListenerOptions): ListenerDriver {

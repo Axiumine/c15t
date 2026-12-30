@@ -25,6 +25,14 @@ their own "Security" heading and name the advisory.
   a rule do not depend on the countries it matches. The labels of `eu-us-opt-out` and `global-preferences` now say
   what unknown locations get. Preset names do not change, and there is no database migration.
 
+### Fixed
+
+- Primary database connections (dashboard-api, `yarn db:migrate`, `yarn admin:create`, the consent-api site registry
+  and its `LISTEN` connection) now use `target_session_attrs: 'primary'` instead of `'read-write'`, so a hot standby is
+  rejected when the connection opens. postgres.js judges `'read-write'` by `default_transaction_read_only` alone, which
+  a PostgreSQL 14+ standby leaves off. A primary with `default_transaction_read_only = on` is now accepted at connect
+  time, and its writes fail with `25006`.
+
 ### Security
 
 - `minimatch` 11.0.10 to 11.0.30, the `resolutions` pin (GHSA-p9q2-3w37-w9wr, medium, Dependabot alert 76, affects

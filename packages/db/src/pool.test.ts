@@ -9,9 +9,9 @@ import { createPool, POOL_MAX_CEILING } from './pool.js';
 const url = 'postgres://user:pw@db.invalid:5432/app';
 
 describe('createPool', () => {
-  test('primary pools demand a read-write session and the failover timeouts', async () => {
+  test('primary pools refuse a standby and set the failover timeouts', async () => {
     const sql = createPool({ url, role: 'primary', applicationName: 'test' });
-    expect(sql.options.target_session_attrs).toBe('read-write');
+    expect(sql.options.target_session_attrs).toBe('primary');
     expect(sql.options.connect_timeout).toBe(5);
     expect(sql.options.max_lifetime).toBe(300);
     expect(sql.options.keep_alive).toBe(30);

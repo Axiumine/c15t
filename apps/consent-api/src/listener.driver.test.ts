@@ -94,7 +94,7 @@ describe('createPostgresListenerDriver', () => {
       max_lifetime: null,
       connect_timeout: 5,
       keep_alive: 30,
-      target_session_attrs: 'read-write',
+      target_session_attrs: 'primary',
       fetch_types: false,
       connection: { application_name: 'consent-api-listener' },
     });

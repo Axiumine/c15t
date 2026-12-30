@@ -86,16 +86,16 @@
 - **Failover handling with DNS:**
   - After a failover, DNS points at the new leader, but connections that are already open still go to the old node. They are caught by the error handling below and by a capped connection lifetime (postgres.js `max_lifetime` of a few minutes).
   - Keep the record's TTL low (≤ 30 s), and never pin the resolved IP anywhere. Node resolves the name on every new connection. Check that the host resolver (systemd-resolved, nscd) honors the TTL.
-  - Where the driver supports it, primary connections require `target_session_attrs=read-write`. Then a stale DNS answer makes the connection fail fast, instead of handing the app a connection to a replica. **Not every client can do this**, so the table below states exactly what each one does.
+  - Where the driver supports it, primary connections require `target_session_attrs=primary`. Then a stale DNS answer makes the connection fail fast, instead of handing the app a connection to a hot standby. `read-write` is not enough with postgres.js: it looks only at `default_transaction_read_only`, which is off on a PostgreSQL 14+ standby. **Not every client can do this**, so the table below states exactly what each one does.
   - Pools discard broken connections and reconnect. Requests that were in flight fail with 503. Retry reads automatically, but never retry writes blindly. A connection that lands on a demoted node fails with `25006 read_only_sql_transaction`. Treat that as a failover signal and drop the connection. No pool may `process.exit()` on an idle-client error, because a planned switchover would restart the service.
   - The consent-api listener reconnects with backoff and runs `LISTEN` again. Then it disposes **all** cached c15t instances, because any `NOTIFY` sent during the failover is lost. It uses TCP keepalives and a periodic ping, so it notices quickly when the old primary goes away.
 - **What each client does** (the settings are in `packages/db/src/pool.ts`, `apps/consent-api/src/listener-config.ts` (the ping is in `listener-watch.ts`) and `apps/consent-api/src/instance-database.ts`):
 
   | Client | Driver | `target_session_attrs` | Connect timeout | TCP keepalive | Connection lifetime |
   |---|---|---|---|---|---|
-  | dashboard-api primary pool, `yarn db:migrate`, `yarn admin:create`, consent-api site registry | postgres.js | `read-write` | 5 s | 30 s | `max_lifetime` 5 min |
+  | dashboard-api primary pool, `yarn db:migrate`, `yarn admin:create`, consent-api site registry | postgres.js | `primary` | 5 s | 30 s | `max_lifetime` 5 min |
   | dashboard-api replica pool (`db.analytics`) | postgres.js | `prefer-standby` | 5 s | 30 s | 5 min |
-  | consent-api `LISTEN` connection | postgres.js | `read-write` | 5 s | 30 s, plus a periodic ping | none (one long-lived connection, reconnects with backoff) |
+  | consent-api `LISTEN` connection | postgres.js | `primary` | 5 s | 30 s, plus a periodic ping | none (one long-lived connection, reconnects with backoff) |
   | consent-api per-site c15t pools | `@effect/sql-pg` 4.0.0 | **none**: the driver has no such option | 5 s | 30 s, through a custom socket (not for a `?host=` unix-socket URL) | `connectionTTL` 5 min |
   | `yarn c15t:plan` and `yarn c15t:migrate` | c15t CLI | none (c15t's `database: { dialect, url, schema }` shortcut, default pool) | default | default | one-shot, run against the primary URL only |
 

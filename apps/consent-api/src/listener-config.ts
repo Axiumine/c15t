@@ -34,7 +34,7 @@ export function listenConfig(
     max_lifetime: null,
     connect_timeout: options.connectTimeoutSeconds ?? 5,
     keep_alive: options.keepAliveSeconds ?? 30,
-    target_session_attrs: 'read-write',
+    target_session_attrs: 'primary',
     fetch_types: false,
     connection: { application_name: 'consent-api-listener' },
     onnotice: false,
