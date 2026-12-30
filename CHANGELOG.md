@@ -16,6 +16,8 @@ their own "Security" heading and name the advisory.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
 ### Changed
 
 - The site overview shows **Consents by country** instead of "Consents by jurisdiction". c15t v3 always stores an empty
@@ -428,7 +430,8 @@ First release. The project is pre-1.0: minor versions may contain breaking chang
   absolute checkout path reaching a shell command in `scripts/check-dco.test.mjs`.
 - The cursor pagination fuzz test no longer times out on a loaded CI runner.
 
-[Unreleased]: https://github.com/Axiumine/c15t/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/Axiumine/c15t/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Axiumine/c15t/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/Axiumine/c15t/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/Axiumine/c15t/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/Axiumine/c15t/compare/v0.3.0...v0.4.0
