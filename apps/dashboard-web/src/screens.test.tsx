@@ -99,7 +99,7 @@ test('site overview: an empty period and a failing service', async () => {
     totals: { consents: 0, subjects: 0 },
     volume: [],
     purposes: [],
-    jurisdictions: [],
+    countries: [],
   };
   let answer: () => Response = () => json(empty);
   mockFetch(

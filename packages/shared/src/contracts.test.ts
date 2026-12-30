@@ -255,7 +255,7 @@ describe('response contracts reject an answer with a missing part', () => {
     totals: { consents: 3, subjects: 2 },
     volume: [{ date: '2026-03-01', consents: 3 }],
     purposes: [{ purpose: 'measurement', granted: 2, denied: 1, optInRate: 2 / 3 }],
-    jurisdictions: [{ jurisdiction: 'GDPR', consents: 3 }],
+    countries: [{ country: 'IT', consents: 3 }],
   };
 
   test('statistics', () => {
@@ -263,7 +263,7 @@ describe('response contracts reject an answer with a missing part', () => {
     expect(statsResponseSchema.safeParse({ ...stats, range: {} }).success).toBe(false);
     expect(statsResponseSchema.safeParse({ ...stats, totals: {} }).success).toBe(false);
     expect(statsResponseSchema.safeParse({ ...stats, volume: [{}] }).success).toBe(false);
-    expect(statsResponseSchema.safeParse({ ...stats, jurisdictions: [{}] }).success).toBe(false);
+    expect(statsResponseSchema.safeParse({ ...stats, countries: [{}] }).success).toBe(false);
   });
 
   test('the setup text and the signed-in user', () => {

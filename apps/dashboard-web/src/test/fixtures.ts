@@ -64,9 +64,9 @@ export const stats: StatsResponse = {
     { purpose: 'measurement', granted: 900, denied: 380, optInRate: 0.703 },
     { purpose: 'marketing', granted: 300, denied: 980, optInRate: 0.234 },
   ],
-  jurisdictions: [
-    { jurisdiction: 'GDPR', consents: 1000 },
-    { jurisdiction: 'CCPA', consents: 280 },
+  countries: [
+    { country: 'IT', consents: 1000 },
+    { country: 'US', consents: 280 },
   ],
 };
 

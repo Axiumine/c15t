@@ -82,7 +82,7 @@ describe('row and response shapes', () => {
       totals: { consents: 10, subjects: 8 },
       volume: [{ date: '2026-10-01', consents: 2 }],
       purposes: [{ purpose: 'marketing', granted: 3, denied: 7, optInRate: 0.3 }],
-      jurisdictions: [{ jurisdiction: 'GDPR', consents: 10 }],
+      countries: [{ country: 'IT', consents: 10 }],
     };
     expect(statsResponseSchema.safeParse(stats).success).toBe(true);
     expect(

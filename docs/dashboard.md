@@ -37,7 +37,7 @@ The c15t schema includes `subject`, `consent`, `consentPolicy`, `consentPurpose`
 |---|---|---|
 | `/login`, `/account` | all | sign in, change password (forced on first login) |
 | `/sites` | all | list of accessible websites |
-| `/sites/$key` | all (with access) | consent volume over time, opt-in rate per purpose, breakdown by jurisdiction |
+| `/sites/$key` | all (with access) | consent volume over time, opt-in rate per purpose, breakdown by country (not by jurisdiction: c15t v3 stores that column empty) |
 | `/sites/$key/consents` | all (with access) | search by subject ID or date range, record detail, CSV export |
 | `/sites/$key/setup` | admin edits, users read | nginx lines, frontend snippet, domains, policy preset |
 | `/admin`, `/admin/overview` | admin | all websites side by side for the same period: consents, subjects, opt-in rate and a ranking by website. `/admin` redirects here |
@@ -54,7 +54,7 @@ The c15t schema includes `subject`, `consent`, `consentPolicy`, `consentPurpose`
 | `GET /api/me` | session | current user, role, `mustChangePassword` |
 | `GET /api/sites` | session | accessible websites |
 | `GET /api/sites/:siteKey` | site access | site detail and setup snippets |
-| `GET /api/sites/:siteKey/stats?from&to` | site access | volume, opt-in rate per purpose, jurisdictions (analytics pool) |
+| `GET /api/sites/:siteKey/stats?from&to` | site access | volume, opt-in rate per purpose, consents per country (analytics pool) |
 | `GET /api/sites/:siteKey/consents?subject&from&to&cursor&limit` | site access | record search with cursor pagination |
 | `GET /api/sites/:siteKey/consents.csv?from&to` | site access | streamed CSV export |
 | `GET /api/admin/sites`, `POST /api/admin/sites`, `PATCH /api/admin/sites/:siteKey` | admin | list, create, edit and disable websites (a disabled site is never deleted). A database trigger on `app.site` sends `NOTIFY site_changed` when the change commits |

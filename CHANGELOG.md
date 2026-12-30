@@ -18,6 +18,10 @@ their own "Security" heading and name the advisory.
 
 ### Changed
 
+- The site overview shows **Consents by country** instead of "Consents by jurisdiction". c15t v3 always stores an empty
+  jurisdiction, so the old chart showed `unknown` for every consent. The country was stored all along: consents given
+  before this version are in the new chart too. `GET /api/sites/:siteKey/stats` returns `countries` in place of
+  `jurisdictions`. There is no database migration.
 - **What live sites on `eu-opt-in`, `eu-us-opt-out` and `global-preferences` show changes: visitors with Cloudflare's
   country code `XX` (no country data) or `T1` (Tor) now see the opt-in banner.** c15t takes these codes for ordinary
   countries without a rule, so before they got no banner, although unknown locations are meant to opt in. Every other

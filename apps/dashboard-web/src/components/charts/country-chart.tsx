@@ -1,33 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Axiumine
 
+import { countryName } from '../../lib/country';
 import { formatInteger, formatPercent } from '../../lib/format';
 import { EmptyState } from '../states';
 import { ChartFrame } from './chart-frame';
 import { ChartTable } from './chart-table';
 import { type BarDatum, RankedBars } from './ranked-bars';
-import { foldJurisdictions, type Jurisdiction } from './stats-figures';
+import { type Country, foldCountries } from './stats-figures';
 
-export function JurisdictionChart({
-  jurisdictions,
+export function CountryChart({
+  countries,
   total,
   busy,
 }: Readonly<{
-  jurisdictions: readonly Jurisdiction[];
+  countries: readonly Country[];
   total: number;
   busy: boolean;
 }>) {
-  const folded = foldJurisdictions(jurisdictions);
+  const folded = foldCountries(countries);
   const share = (consents: number) => (total === 0 ? 0 : consents / total);
   const data: BarDatum[] = folded.map((item) => ({
-    name: item.jurisdiction,
+    name: countryName(item.country),
     value: item.consents,
     display: formatInteger(item.consents),
     details: [{ label: 'of all consents', value: formatPercent(share(item.consents)) }],
   }));
   return (
     <ChartFrame
-      title="Consents by jurisdiction"
+      title="Consents by country"
       summary="Where the visitors were when they decided."
       busy={busy}
       chart={
@@ -39,14 +40,14 @@ export function JurisdictionChart({
       }
       table={
         <ChartTable
-          caption="Consents by jurisdiction"
-          label={{ header: 'Jurisdiction', cell: (item) => item.jurisdiction }}
+          caption="Consents by country"
+          label={{ header: 'Country', cell: (item) => countryName(item.country) }}
           columns={[
             { header: 'Consents', cell: (item) => formatInteger(item.consents) },
             { header: 'Share', cell: (item) => formatPercent(share(item.consents)) },
           ]}
           rows={folded}
-          rowKey={(item) => item.jurisdiction}
+          rowKey={(item) => item.country}
         />
       }
     />
