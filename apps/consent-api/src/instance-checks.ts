@@ -46,10 +46,10 @@ function worldOptIn(): PolicyRules[number] {
 }
 
 /**
- * `europeOptIn` as `world-minimum` uses it: it also matches Cloudflare's `XX` (no country data) and
+ * `europeOptIn` as every preset uses it: it also matches Cloudflare's `XX` (no country data) and
  * `T1` (Tor). c15t takes those for ordinary countries, which would give them the last rule of the
  * preset, with no banner. Everything but the matcher is c15t's, so they get the same policy as a
- * request with no country header.
+ * request with no country header, and the fingerprints stay those of `europeOptIn`.
  */
 function europeOptInOrNoCountry(): PolicyRules[number] {
   const europe = policyRulePresets.europeOptIn();
