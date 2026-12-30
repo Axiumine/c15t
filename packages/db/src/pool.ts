@@ -8,7 +8,7 @@ export type PoolRole = 'primary' | 'replica';
 export interface CreatePoolOptions {
   /** Postgres URL that uses the internal DNS name of the leader (or of the replica endpoint). */
   readonly url: string;
-  /** `primary` requires a read-write session, so a stale DNS answer fails fast. */
+  /** `primary` refuses a hot standby at connect time, so a stale DNS answer fails fast. */
   readonly role: PoolRole;
   /** Shows up in `pg_stat_activity`. */
   readonly applicationName: string;
@@ -41,7 +41,7 @@ export function createPool(options: CreatePoolOptions): postgres.Sql {
     idle_timeout: IDLE_TIMEOUT_SECONDS,
     max_lifetime: options.maxLifetimeSeconds ?? DEFAULT_MAX_LIFETIME_SECONDS,
     keep_alive: KEEP_ALIVE_SECONDS,
-    target_session_attrs: options.role === 'primary' ? 'read-write' : 'prefer-standby',
+    target_session_attrs: options.role === 'primary' ? 'primary' : 'prefer-standby',
     // UTC for every session: timestamptz text always carries `+00` and `now()` is deterministic,
     // whatever time zone the host or the role default has.
     connection: { application_name: options.applicationName, TimeZone: 'UTC' },

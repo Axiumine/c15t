@@ -29,7 +29,7 @@ CREATE TRIGGER "site_changed_notify"
   FOR EACH ROW EXECUTE FUNCTION "app"."notify_site_changed"();
 --> statement-breakpoint
 
--- The admin audit log is append-only (CLAUDE.md "Authorization").
+-- The admin audit log is append-only (apps/dashboard-api/CLAUDE.md "Authorization").
 CREATE FUNCTION "app"."reject_admin_audit_change"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'app.admin_audit is append-only' USING ERRCODE = '55000';

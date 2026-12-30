@@ -609,7 +609,7 @@ them, for example `FATALE: il database "nodb" non esiste`.
 | `command not found: vitest` | `yarn workspace @consent/consent-api test` does not work. Use `yarn vitest run --project consent-api`. | Seen |
 | `relation "consent" does not exist` in `psql` | `search_path` is `"$user", public`. Write `c15t."consent"`. | Seen |
 | `PgConnection: Server refused TLS`, `Client network socket disconnected before secure TLS connection was established` | `sslmode=require` against a server without TLS. Remove it from the URL. | Seen |
-| `write CONNECTION_DESTROYED` | No host of a URL fits its `target_session_attrs`: `DATABASE_URL_DASHBOARD` or `DATABASE_URL_C15T` points at a server that is read-only (`default_transaction_read_only = on`). Use the primary. | Seen |
+| `write CONNECTION_DESTROYED` | No host of a URL fits its `target_session_attrs`: `DATABASE_URL_DASHBOARD` or `DATABASE_URL_C15T` points at a hot standby. Use the primary. | Derived |
 | `ERR_INVALID_URL`, `Must be a postgres:// or postgresql:// URL with a host` | Reserved characters in the password. Percent-encode it (section 4). | Seen / derived |
 | `Error: The app or c15t schema is not migrated. Run yarn db:migrate and yarn c15t:migrate.` (dashboard-api suites), `PostgresError: relation "app.site" does not exist` (consent-api `integration.test.ts`) | The URLs point at a database that `init.sql` created but nobody migrated (section 6). | Seen |
 | Two `admin-create.test.ts` tests time out at 5000 ms in the first full `yarn test` | A cold start with one parallel worker per test file (about 100). The file alone, and the next full run, passed. Rerun. | Seen once |

@@ -102,7 +102,7 @@ The network rules are in [D1](./decisions.md#d1-websites-reach-consent-api-over-
 - No role can create databases, roles or schemas. Migrations run against the primary.
 - Pools are small, and drop connections after a failover. What each client does differs (decisions.md D9 has the
   table): the postgres.js pools (dashboard-api, migrations, the site registry and the `LISTEN` connection)
-  require `target_session_attrs=read-write` on the primary, a 5 s connect timeout, TCP keepalive and a
+  require `target_session_attrs=primary` on the primary, a 5 s connect timeout, TCP keepalive and a
   5-minute connection lifetime. consent-api's per-site c15t pools use `@effect/sql-pg` 4.0.0, which has no
   `target_session_attrs`: they have the keepalive socket, the connect timeout and the 5-minute lifetime, and
   rely on evicting the instance after a database error and retrying reads once. A connection that is still

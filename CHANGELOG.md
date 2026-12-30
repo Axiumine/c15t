@@ -16,6 +16,14 @@ their own "Security" heading and name the advisory.
 
 ## [Unreleased]
 
+### Fixed
+
+- Primary database connections (dashboard-api, `yarn db:migrate`, `yarn admin:create`, the consent-api site registry
+  and its `LISTEN` connection) now use `target_session_attrs: 'primary'` instead of `'read-write'`, so a hot standby is
+  rejected when the connection opens. postgres.js judges `'read-write'` by `default_transaction_read_only` alone, which
+  a PostgreSQL 14+ standby leaves off. A primary with `default_transaction_read_only = on` is now accepted at connect
+  time, and its writes fail with `25006`.
+
 ## [0.4.2] - 2026-12-29
 
 ### Changed
