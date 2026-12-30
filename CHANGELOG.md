@@ -16,6 +16,15 @@ their own "Security" heading and name the advisory.
 
 ## [Unreleased]
 
+### Security
+
+- `minimatch` 11.0.10 to 11.0.30, the `resolutions` pin (GHSA-p9q2-3w37-w9wr, medium, Dependabot alert 76, affects
+  11.0.0 to 11.0.24: slow compile of some patterns). The pin is still needed: `@ts-morph/common`, type-coverage and
+  Stryker allow 10.x, which GHSA-g3hv-75wg-m249 covers. It also moves `brace-expansion` 5.0.12 to 5.1.6 and
+  `@isaacs/nonrecursive-glob-match` 1.1.0 to 1.1.14. All users are development tools. The matching changes in this
+  range are edge cases (`.` and `..` path portions, a `[.]` class, `partial` with `matchBase`, escaping, Windows
+  paths).
+
 ## [0.4.2] - 2026-12-29
 
 ### Changed
