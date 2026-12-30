@@ -20,21 +20,26 @@ fork check comes first. Only Dependabot's own update jobs stay on GitHub, and PR
 | `codeql.yml` | The organisation's runners with the `codeql` label (`["codeql"]`), same fork fallback. CodeQL has needed up to 6 GB of RAM for this repository. |
 | `ci.yml` job `test` (PostgreSQL container) | The same self-hosted runners (`[self-hosted, Linux, X64]`), for their Docker. A pull request from a fork, or one whose head repository cannot be read, runs on `ubuntu-24.04` instead. |
 | `mutation.yml` (StrykerJS) | The same Docker-capable self-hosted runners, always: plain `[self-hosted, Linux, X64]`, no fork fallback. It starts only for a release (`release.yml`, a `v*` tag) and on `workflow_dispatch`, never on `pull_request` or `pull_request_target`, so a fork cannot make it run. It is not a pull request check. A release waits while no such runner is online. |
-| `qodana.yml`, `e2e.yml` (Playwright, nginx container) | GitHub-hosted `ubuntu-24.04`, always. They start for a release and on `workflow_dispatch`. |
+| `qodana.yml` | The same Docker-capable self-hosted runners, always: plain `[self-hosted, Linux, X64]`, no fork fallback. It reads its token from Infisical, which does not answer a GitHub-hosted runner. It starts only for a release (`release.yml`, a `v*` tag) and on `workflow_dispatch`, never on `pull_request` or `pull_request_target`, so a fork cannot make it run. It is not a pull request check. A release waits while no such runner is online. |
+| `e2e.yml` (Playwright, nginx container) | GitHub-hosted `ubuntu-24.04`, always. It starts for a release and on `workflow_dispatch`. |
 | `visual.yml` (screenshot baselines) | GitHub-hosted `ubuntu-24.04`, always: no fork fallback and no self-hosted label. It starts only on `workflow_dispatch`, never on `pull_request`, and it is not a pull request check. It starts its own PostgreSQL with `scripts/ci-start-postgres.sh` (random port) and needs Docker, `psql` and `ss` from the runner image. |
-| `release.yml`, `scorecard.yml` | GitHub-hosted. The gates that `release.yml` calls keep their own runners (rows above): `ci.yml`, `security-scan.yml` and `mutation.yml` on the self-hosted runners. A release needs them online. |
+| `release.yml`, `scorecard.yml` | GitHub-hosted. The gates that `release.yml` calls keep their own runners (rows above): `ci.yml`, `security-scan.yml`, `qodana.yml` and `mutation.yml` on the self-hosted runners. A release needs them online. |
 
 Load of the mutation run: Stryker starts one test worker per core by default; the workflow passes
 `--concurrency 4` so a 8 to 12 CPU host stays usable for other jobs. A cold run needs about 8 minutes on 32 cores, and took 41 minutes on the first self-hosted run (an 8 CPU runner with `--concurrency 4`). The job has a 90 minute limit.
 The job removes its `.stryker-tmp` sandbox at the end (the runner is persistent), and a killed job can leave
 it behind. It needs no database and no port (PGlite only), and nothing beyond the tools in the table below.
 
+The Qodana job pulls the linter image (1.2 GB, pinned by digest), which stays on the host. Everything else of a
+run is removed at its end: the linter container, the results, caches and CLI under the job's temporary folder,
+and the workspace ([`security-scanning.md`](./security-scanning.md), "Qodana").
+
 Why these stay hosted:
 
 - **Visual regression.** The screenshot baselines are only valid on the platform that made them (the dashboard uses
   system fonts), so they are made and checked on one fixed runner image. The fonts of a persistent self-hosted
   host change with the host ([`quality-gates.md`](./quality-gates.md), "Visual regression").
-- **Qodana and the end-to-end jobs.** They need Docker, Chromium's system libraries need root, and a fresh VM
+- **The end-to-end jobs.** They need Docker, Chromium's system libraries need root, and a fresh VM
   carries nothing over from an earlier job.
 - **Scorecard.** The action's README says the job that publishes results "should run on one of the Ubuntu
   hosted runners", and its API may reject results from anything else (the step then only logs a warning).
@@ -68,10 +73,10 @@ risk on one condition:
 
 | Tool | Used by |
 |---|---|
-| Docker (the runner user can reach the daemon) | the test job's PostgreSQL container (`scripts/ci-start-postgres.sh`) |
+| Docker (the runner user can reach the daemon) | the test job's PostgreSQL container (`scripts/ci-start-postgres.sh`), the Qodana linter container |
 | `git` | every checkout |
-| `curl`, `tar`, `sha256sum` | the Trivy install in `security-scan.yml` |
-| `python3` and `python3-venv` | Semgrep (`python3 -m venv`) |
+| `curl`, `tar`, `sha256sum` | the Trivy install in `security-scan.yml`, the Qodana CLI install in `qodana.yml` |
+| `python3` and `python3-venv` | Semgrep (`python3 -m venv`), the Infisical reader of `qodana.yml` |
 | `psql` (`postgresql-client`) | `scripts/ci-bootstrap-db.sh` |
 | `ss` (`iproute2`) | `scripts/ci-start-postgres.sh` and `infra/test/nginx-snippet.test.sh` pick a port nobody listens on |
 

@@ -13,9 +13,9 @@ Both fail on any finding (Semgrep) or any HIGH or CRITICAL finding (Trivy). The 
 status checks yet; the repository owner decides when they become one. Neither needs a secret, a token or a
 login, and neither sends anything from this repository anywhere.
 
-A third analyser, [Qodana](#qodana), is different in kind: it needs a paid license and a repository secret
-(`QODANA_TOKEN`), it sends its report to Qodana Cloud and it runs only in CI, for a release. It has its own
-section below. Semgrep and Trivy also run again on the tagged commit of a release.
+A third analyser, [Qodana](#qodana), is different in kind: it needs a paid license and a secret token
+(`QODANA_TOKEN`, read from Infisical at run time), it sends its report to Qodana Cloud and it runs only in CI, for
+a release. It has its own section below. Semgrep and Trivy also run again on the tagged commit of a release.
 
 ## Semgrep
 
@@ -98,8 +98,15 @@ based inspections, duplicated code, framework checks).
 
 - A Qodana license (Ultimate or Ultimate Plus) and a **project token** from Qodana Cloud (create a project
   there and copy its token). The JS linter does not start without a valid token.
-- In GitHub: a repository secret named `QODANA_TOKEN` (*Settings, Secrets and variables, Actions*). Without
-  it the job fails, so a release never passes on a scan that did not run.
+- **The token is in the owner's [Infisical](https://infisical.com), not in a GitHub secret:** secret
+  `QODANA_TOKEN`, folder `/c15t` (or `/shared`; the repository's folder wins). The job logs in with its own GitHub
+  OIDC token (`id-token: write`, on this job only) as a machine identity, through
+  [`.github/tools/read-infisical-secret.py`](../.github/tools/read-infisical-secret.py). The identity must be able
+  to list both folders.
+- In GitHub: the organisation secrets `INFISICAL_URL` and `INFISICAL_CA_CERTS`, and the repository variables
+  `INFISICAL_IDENTITY_ID`, `INFISICAL_PROJECT_ID` and `INFISICAL_ENVIRONMENT` (*Settings, Secrets and variables,
+  Actions*). Without them, or when Infisical refuses, the job fails, so a release never passes on a scan that did
+  not run.
 
 **One scan and one token for the whole repository.** consent-api, dashboard-api, dashboard-web and the
 packages are all TypeScript, so one linter (`qodana-js`) covers them and one Qodana Cloud project holds the
@@ -120,8 +127,8 @@ in 2025.x). See <https://www.jetbrains.com/help/qodana/2026.2/monorepo-project.h
 - **Not published:** no GitHub artifact (the logs and the report are not checked for the token, and artifacts of
   a public repository can be downloaded by anyone who is signed in to GitHub), no pull request comment, no
   check run. The result is in the job summary, in the log (`--print-problems`) and in Qodana Cloud.
-- **The token inside the run:** only the scan step has it in its environment (not the checkout, not the
-  install step), and the CLI hands it to the linter container. The `bootstrap` runs `yarn install` in that
+- **The token inside the run:** it is masked, and only the scan step has it in its environment (not the
+  checkout, not the install step); the CLI hands it to the linter container. The `bootstrap` runs `yarn install` in that
   container with dependency lifecycle scripts switched off, so no code of a dependency runs next to the token.
   Yarn and `tsc` do run there, as they do in every other job.
 
@@ -149,9 +156,13 @@ in 2025.x). See <https://www.jetbrains.com/help/qodana/2026.2/monorepo-project.h
   pull request, `checks: write` would let it create a check run with annotations, `contents: write` is for
   `push-fixes`; all three are off, and the action's attempts to add a reaction to the pull request are
   refused harmlessly.
-- **A GitHub-hosted runner and no cache** (`use-caches: false`): every scan starts from an empty VM. On some
-  self-hosted runners the scan stopped with `mkdir /data/results/log: permission denied`, and one that kept
-  its temp directory failed with `failed to compute Qodana JBR path`.
+- **A self-hosted runner and no cache** (`use-caches: false`): Infisical does not answer a GitHub-hosted
+  runner ([`ci-runners.md`](./ci-runners.md)). The runner is persistent, so the job removes what an earlier scan
+  left before it starts (one that kept its temp directory failed with `failed to compute Qodana JBR path`), and at
+  the end, pass or fail, the linter container, the results, caches and CLI, and the workspace.
+- **The container user:** on a rootless Docker daemon the scan runs as container root (`--user 0:0`), which is
+  the host user. With the default user it stopped with `mkdir /data/results/log: permission denied`. A rootful
+  daemon keeps the default.
 - **The CLI is verified before it runs.** The workflow downloads the Qodana CLI 2026.2.2 archive and checks its
   SHA-256 in a step of its own, then tells the action to use that binary (`use-installed-cli`). The action can
   download the CLI itself with the same checksum, but in its code (`scan/src/utils.ts`, `installCli`) a

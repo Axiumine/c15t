@@ -24,6 +24,9 @@ their own "Security" heading and name the advisory.
   location gets the same rule as before, and EU visitors who already chose are not asked again: c15t's fingerprints of
   a rule do not depend on the countries it matches. The labels of `eu-us-opt-out` and `global-preferences` now say
   what unknown locations get. Preset names do not change, and there is no database migration.
+- CI reads the Qodana token from Infisical with the job's GitHub OIDC token, not from the GitHub secret
+  `QODANA_TOKEN`. The Qodana job therefore runs on the self-hosted runners and holds `id-token: write`
+  (`docs/security-scanning.md`, "Qodana"; decisions.md D12).
 
 ### Fixed
 
