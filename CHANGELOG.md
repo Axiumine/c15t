@@ -16,8 +16,14 @@ their own "Security" heading and name the advisory.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
 ### Changed
 
+- The site overview shows **Consents by country** instead of "Consents by jurisdiction". c15t v3 always stores an empty
+  jurisdiction, so the old chart showed `unknown` for every consent. The country was stored all along: consents given
+  before this version are in the new chart too. `GET /api/sites/:siteKey/stats` returns `countries` in place of
+  `jurisdictions`. There is no database migration.
 - **What live sites on `eu-opt-in`, `eu-us-opt-out` and `global-preferences` show changes: visitors with Cloudflare's
   country code `XX` (no country data) or `T1` (Tor) now see the opt-in banner.** c15t takes these codes for ordinary
   countries without a rule, so before they got no banner, although unknown locations are meant to opt in. Every other
@@ -424,7 +430,8 @@ First release. The project is pre-1.0: minor versions may contain breaking chang
   absolute checkout path reaching a shell command in `scripts/check-dco.test.mjs`.
 - The cursor pagination fuzz test no longer times out on a loaded CI runner.
 
-[Unreleased]: https://github.com/Axiumine/c15t/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/Axiumine/c15t/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Axiumine/c15t/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/Axiumine/c15t/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/Axiumine/c15t/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/Axiumine/c15t/compare/v0.3.0...v0.4.0

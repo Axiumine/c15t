@@ -8,10 +8,10 @@ import { describe, expect, test, vi } from 'vitest';
 import { stats } from '../../test/fixtures';
 import { type BarDatum, RankedBars } from './ranked-bars';
 import { overallOptInRate, StatsCharts } from './stats-charts';
-import { foldJurisdictions } from './stats-figures';
+import { foldCountries } from './stats-figures';
 import { VolumeChart } from './volume-chart';
 
-type Jurisdiction = StatsResponse['jurisdictions'][number];
+type Country = StatsResponse['countries'][number];
 
 const bars: BarDatum[] = [
   {
@@ -50,29 +50,29 @@ describe('overallOptInRate', () => {
   });
 });
 
-describe('foldJurisdictions', () => {
-  const make = (count: number): Jurisdiction[] =>
+describe('foldCountries', () => {
+  const make = (count: number): Country[] =>
     Array.from({ length: count }, (_, index) => ({
-      jurisdiction: `J${index + 1}`,
+      country: `J${index + 1}`,
       consents: (index + 1) * 10,
     }));
 
   test('sorts by consents, largest first, without touching the input', () => {
     const input = make(3);
-    expect(foldJurisdictions(input).map((item) => item.jurisdiction)).toEqual(['J3', 'J2', 'J1']);
-    expect(input.map((item) => item.jurisdiction)).toEqual(['J1', 'J2', 'J3']);
+    expect(foldCountries(input).map((item) => item.country)).toEqual(['J3', 'J2', 'J1']);
+    expect(input.map((item) => item.country)).toEqual(['J1', 'J2', 'J3']);
   });
 
   test('keeps eight entries as they are', () => {
-    const folded = foldJurisdictions(make(8));
+    const folded = foldCountries(make(8));
     expect(folded).toHaveLength(8);
-    expect(folded.some((item) => item.jurisdiction === 'Other')).toBe(false);
+    expect(folded.some((item) => item.country === 'Other')).toBe(false);
   });
 
   test('folds everything beyond the top seven into "Other", so there are never more than eight bars', () => {
-    const folded = foldJurisdictions(make(12));
+    const folded = foldCountries(make(12));
     expect(folded).toHaveLength(8);
-    expect(folded.slice(0, 7).map((item) => item.jurisdiction)).toEqual([
+    expect(folded.slice(0, 7).map((item) => item.country)).toEqual([
       'J12',
       'J11',
       'J10',
@@ -82,8 +82,8 @@ describe('foldJurisdictions', () => {
       'J6',
     ]);
     // J5 + J4 + J3 + J2 + J1 = 50 + 40 + 30 + 20 + 10
-    expect(folded[7]).toEqual({ jurisdiction: 'Other', consents: 150 });
-    const total = (items: readonly Jurisdiction[]) =>
+    expect(folded[7]).toEqual({ country: 'Other', consents: 150 });
+    const total = (items: readonly Country[]) =>
       items.reduce((sum, item) => sum + item.consents, 0);
     expect(total(folded)).toBe(total(make(12)));
   });
@@ -223,8 +223,8 @@ describe('StatsCharts', () => {
     expect(screen.getByText('No decisions in this period')).toBeInTheDocument();
   });
 
-  test('says so when no jurisdiction has consents', () => {
-    render(<StatsCharts stats={{ ...stats, jurisdictions: [] }} busy={false} />);
+  test('says so when no country has consents', () => {
+    render(<StatsCharts stats={{ ...stats, countries: [] }} busy={false} />);
     expect(screen.getByText('No consents in this period')).toBeInTheDocument();
   });
 
@@ -239,24 +239,39 @@ describe('StatsCharts', () => {
     expect(rows[2]).toHaveTextContent('marketing');
   });
 
-  test('the jurisdiction table shows each share of all consents, folded past eight', async () => {
+  test('the country table shows each share of all consents, folded past eight', async () => {
     const many = Array.from({ length: 10 }, (_, index) => ({
-      jurisdiction: `J${index + 1}`,
+      country: `J${index + 1}`,
       consents: 100,
     }));
     render(
       <StatsCharts
-        stats={{ ...stats, totals: { consents: 1000, subjects: 10 }, jurisdictions: many }}
+        stats={{ ...stats, totals: { consents: 1000, subjects: 10 }, countries: many }}
         busy={false}
       />,
     );
-    const view = screen.getByRole('group', { name: 'Consents by jurisdiction view' });
+    const view = screen.getByRole('group', { name: 'Consents by country view' });
     await userEvent.click(within(view).getByRole('button', { name: 'table' }));
-    const table = screen.getByRole('table', { name: 'Consents by jurisdiction' });
+    const table = screen.getByRole('table', { name: 'Consents by country' });
     expect(within(table).getAllByRole('row')).toHaveLength(9);
     const other = within(table).getByText('Other').closest('tr');
     expect(other).toHaveTextContent('300');
     expect(other).toHaveTextContent('30%');
+  });
+
+  test('the country table names the countries, and the visitors without one', async () => {
+    const countries = [
+      { country: 'IT', consents: 900 },
+      { country: 'unknown', consents: 380 },
+    ];
+    render(<StatsCharts stats={{ ...stats, countries }} busy={false} />);
+    const view = screen.getByRole('group', { name: 'Consents by country view' });
+    await userEvent.click(within(view).getByRole('button', { name: 'table' }));
+    const rows = within(screen.getByRole('table', { name: 'Consents by country' })).getAllByRole(
+      'row',
+    );
+    expect(rows[1]).toHaveTextContent('Italy900');
+    expect(rows[2]).toHaveTextContent('Unknown380');
   });
 
   test('a total of zero never divides by zero', async () => {
@@ -265,15 +280,15 @@ describe('StatsCharts', () => {
         stats={{
           ...stats,
           totals: { consents: 0, subjects: 0 },
-          jurisdictions: [{ jurisdiction: 'GDPR', consents: 5 }],
+          countries: [{ country: 'IT', consents: 5 }],
         }}
         busy={false}
       />,
     );
-    const view = screen.getByRole('group', { name: 'Consents by jurisdiction view' });
+    const view = screen.getByRole('group', { name: 'Consents by country view' });
     await userEvent.click(within(view).getByRole('button', { name: 'table' }));
-    const row = within(screen.getByRole('table', { name: 'Consents by jurisdiction' }))
-      .getByText('GDPR')
+    const row = within(screen.getByRole('table', { name: 'Consents by country' }))
+      .getByText('Italy')
       .closest('tr');
     expect(row).toHaveTextContent('0%');
     expect(row).not.toHaveTextContent('NaN');

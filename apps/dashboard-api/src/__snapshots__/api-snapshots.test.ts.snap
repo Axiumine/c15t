@@ -186,17 +186,21 @@ second line",
 }
 `;
 
-exports[`API response snapshots (pglite) > behavior > GET /api/sites/:siteKey/stats: totals, volume per day, purposes, jurisdictions 1`] = `
+exports[`API response snapshots (pglite) > behavior > GET /api/sites/:siteKey/stats: totals, volume per day, purposes, countries 1`] = `
 {
   "body": {
-    "jurisdictions": [
+    "countries": [
       {
-        "consents": 2,
-        "jurisdiction": "GDPR",
+        "consents": 1,
+        "country": "DE",
       },
       {
         "consents": 1,
-        "jurisdiction": "unknown",
+        "country": "FR",
+      },
+      {
+        "consents": 1,
+        "country": "US",
       },
     ],
     "purposes": [

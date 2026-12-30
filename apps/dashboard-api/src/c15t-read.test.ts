@@ -221,10 +221,11 @@ describeEnvironments('c15t-read', ({ env }) => {
       { purpose: 'marketing', granted: 1, denied: 2, optInRate: 1 / 3 },
       { purpose: 'measurement', granted: 2, denied: 1, optInRate: 2 / 3 },
     ]);
-    expect(stats.jurisdictions).toEqual([
-      { jurisdiction: 'unknown', consents: 3 },
-      { jurisdiction: 'GDPR', consents: 2 },
-      { jurisdiction: 'CCPA', consents: 1 },
+    expect(stats.countries).toEqual([
+      { country: 'unknown', consents: 3 },
+      { country: 'DE', consents: 1 },
+      { country: 'FR', consents: 1 },
+      { country: 'US', consents: 1 },
     ]);
   });
 
@@ -411,7 +412,7 @@ test('stats of a result set without a totals row are zero, not a crash', async (
     { date: '2026-03-02', consents: 0 },
   ]);
   expect(stats.purposes).toEqual([]);
-  expect(stats.jurisdictions).toEqual([]);
+  expect(stats.countries).toEqual([]);
   expect(statsResponseSchema.parse(stats)).toEqual(stats);
 });
 

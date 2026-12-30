@@ -23,8 +23,10 @@ export const statsResponseSchema = z.object({
       optInRate: rate,
     }),
   ),
-  jurisdictions: z.array(
-    z.object({ jurisdiction: z.string(), consents: z.number().int().nonnegative() }),
-  ),
+  /**
+   * Consents per country code, as Cloudflare reported it. `unknown` when there was none. Not per
+   * jurisdiction: c15t v3 always stores that column empty.
+   */
+  countries: z.array(z.object({ country: z.string(), consents: z.number().int().nonnegative() })),
 });
 export type StatsResponse = z.infer<typeof statsResponseSchema>;

@@ -157,7 +157,7 @@ describeEnvironments(
       }).toMatchSnapshot();
     });
 
-    test('GET /api/sites/:siteKey/stats: totals, volume per day, purposes, jurisdictions', async () => {
+    test('GET /api/sites/:siteKey/stats: totals, volume per day, purposes, countries', async () => {
       expect(
         await body(
           await get(`/api/sites/${siteKey}/stats?from=2026-03-09&to=2026-03-15`, memberCookie),

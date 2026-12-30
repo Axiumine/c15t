@@ -3,11 +3,11 @@
 
 import type { Database } from '@consent/db';
 import type { StatsResponse } from '@consent/shared';
-import { and, desc, gte, lt, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, lt, type SQL, sql } from 'drizzle-orm';
 import type { TenantScope } from './authz-types.js';
 import { inScope } from './consent-filters.js';
 import { purposeStats, withOptInRate } from './consent-purpose-stats.js';
-import { consent } from './consent-tables.js';
+import { consent, decision } from './consent-tables.js';
 import { type StatsRange, startOfUtcDay, toNaiveUtc } from './range.js';
 
 const count = sql<number>`count(*)`.mapWith(Number);
@@ -34,6 +34,27 @@ function zeroFilledDays(range: StatsRange, counts: ReadonlyMap<string, number>) 
   return days;
 }
 
+/**
+ * Consents per country, from the policy decision each consent points at. c15t v3 always leaves
+ * `consent.jurisdiction` empty, so it cannot be used here. `XX` is Cloudflare's "no country data".
+ */
+function countryStats(db: Database, where: SQL | undefined) {
+  const country = sql<string>`coalesce(nullif(${decision.countryCode}, 'XX'), 'unknown')`;
+  return db
+    .select({ country, consents: count })
+    .from(consent)
+    .leftJoin(
+      decision,
+      and(
+        eq(decision.id, consent.runtimePolicyDecisionId),
+        eq(decision.tenantId, consent.tenantId),
+      ),
+    )
+    .where(where)
+    .groupBy(country)
+    .orderBy(desc(count), country);
+}
+
 export async function consentStats(
   db: Database,
   scope: TenantScope,
@@ -41,9 +62,8 @@ export async function consentStats(
 ): Promise<StatsResponse> {
   const where = rangeConditions(scope, range);
   const day = sql<string>`to_char(${consent.givenAt}, 'YYYY-MM-DD')`;
-  const jurisdiction = sql<string>`coalesce(${consent.jurisdiction}, 'unknown')`;
 
-  const [totals, volume, purposes, jurisdictions] = await Promise.all([
+  const [totals, volume, purposes, countries] = await Promise.all([
     db
       .select({
         consents: count,
@@ -53,12 +73,7 @@ export async function consentStats(
       .where(where),
     db.select({ date: day, consents: count }).from(consent).where(where).groupBy(day).orderBy(day),
     purposeStats(db, where),
-    db
-      .select({ jurisdiction, consents: count })
-      .from(consent)
-      .where(where)
-      .groupBy(jurisdiction)
-      .orderBy(desc(count), jurisdiction),
+    countryStats(db, where),
   ]);
 
   const total = totals[0] ?? { consents: 0, subjects: 0 };
@@ -67,6 +82,6 @@ export async function consentStats(
     totals: { consents: total.consents, subjects: total.subjects },
     volume: zeroFilledDays(range, new Map(volume.map((row) => [row.date, row.consents]))),
     purposes: purposes.map(withOptInRate),
-    jurisdictions,
+    countries,
   };
 }

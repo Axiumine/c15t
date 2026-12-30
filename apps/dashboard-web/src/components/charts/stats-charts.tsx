@@ -3,7 +3,7 @@
 
 import type { StatsResponse } from '@consent/shared';
 import { formatInteger, formatPercent } from '../../lib/format';
-import { JurisdictionChart } from './jurisdiction-chart';
+import { CountryChart } from './country-chart';
 import { PurposeChart } from './purpose-chart';
 import { StatTile } from './stat-tile';
 import { overallOptInRate } from './stats-figures';
@@ -32,11 +32,7 @@ export function StatsCharts({ stats, busy }: Readonly<{ stats: StatsResponse; bu
       <VolumeChart volume={stats.volume} busy={busy} />
       <div className="grid gap-4 lg:grid-cols-2">
         <PurposeChart purposes={stats.purposes} busy={busy} />
-        <JurisdictionChart
-          jurisdictions={stats.jurisdictions}
-          total={stats.totals.consents}
-          busy={busy}
-        />
+        <CountryChart countries={stats.countries} total={stats.totals.consents} busy={busy} />
       </div>
     </div>
   );
