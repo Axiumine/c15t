@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Axiumine
 
 import { Field, FormError, fieldProps } from '../components/form-field';
+import { PasswordInput } from '../components/password-input';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
@@ -32,10 +33,9 @@ export function LoginScreen({ redirectTo }: Readonly<{ redirectTo?: string | und
               />
             </Field>
             <Field id="login-password" label="Password" error={errors.password?.message}>
-              <Input
+              <PasswordInput
                 {...fieldProps('login-password', errors.password?.message)}
                 {...register('password')}
-                type="password"
                 autoComplete="current-password"
               />
             </Field>

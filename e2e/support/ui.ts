@@ -9,7 +9,7 @@ import type { Credentials } from './bootstrap.js';
 export async function signInUi(page: Page, credentials: Credentials): Promise<void> {
   await page.goto('/login');
   await page.getByLabel('Email').fill(credentials.email);
-  await page.getByLabel('Password').fill(credentials.password);
+  await page.getByLabel('Password', { exact: true }).fill(credentials.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
 

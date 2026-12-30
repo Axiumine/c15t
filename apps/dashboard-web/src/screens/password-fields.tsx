@@ -3,7 +3,7 @@
 
 import type { FieldErrors, UseFormRegister } from 'react-hook-form';
 import { Field, fieldProps } from '../components/form-field';
-import { Input } from '../components/ui/input';
+import { PasswordInput } from '../components/password-input';
 import type { PasswordForm } from './password-form';
 
 export function PasswordFields({
@@ -16,18 +16,16 @@ export function PasswordFields({
   return (
     <>
       <Field id="current-password" label="Current password" error={errors.currentPassword?.message}>
-        <Input
+        <PasswordInput
           {...fieldProps('current-password', errors.currentPassword?.message)}
           {...register('currentPassword')}
-          type="password"
           autoComplete="current-password"
         />
       </Field>
       <Field id="new-password" label="New password" error={errors.newPassword?.message}>
-        <Input
+        <PasswordInput
           {...fieldProps('new-password', errors.newPassword?.message)}
           {...register('newPassword')}
-          type="password"
           autoComplete="new-password"
         />
       </Field>
@@ -36,10 +34,9 @@ export function PasswordFields({
         label="Repeat new password"
         error={errors.confirmPassword?.message}
       >
-        <Input
+        <PasswordInput
           {...fieldProps('confirm-password', errors.confirmPassword?.message)}
           {...register('confirmPassword')}
-          type="password"
           autoComplete="new-password"
         />
       </Field>

@@ -280,7 +280,7 @@ test.describe
 
       // And signing in again fails with a message.
       await pageA.getByLabel('Email').fill(userA.email);
-      await pageA.getByLabel('Password').fill(userA.password);
+      await pageA.getByLabel('Password', { exact: true }).fill(userA.password);
       await pageA.getByRole('button', { name: 'Sign in' }).click();
       await expect(pageA.getByRole('alert')).toBeVisible();
       await expect(pageA).toHaveURL(/\/login/);
