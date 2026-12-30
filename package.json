@@ -82,7 +82,7 @@
   },
   "resolutions": {
     "@c15t/cli/postcss": "8.5.32",
-    "minimatch": "11.0.10",
+    "minimatch": "11.0.30",
     "drizzle-kit/@esbuild-kit/esm-loader": "npm:tsx@4.23.15",
     "typed-rest-client/qs": "6.16.2"
   }
