@@ -16,6 +16,15 @@ their own "Security" heading and name the advisory.
 
 ## [Unreleased]
 
+### Changed
+
+- **What live sites on `eu-opt-in`, `eu-us-opt-out` and `global-preferences` show changes: visitors with Cloudflare's
+  country code `XX` (no country data) or `T1` (Tor) now see the opt-in banner.** c15t takes these codes for ordinary
+  countries without a rule, so before they got no banner, although unknown locations are meant to opt in. Every other
+  location gets the same rule as before, and EU visitors who already chose are not asked again: c15t's fingerprints of
+  a rule do not depend on the countries it matches. The labels of `eu-us-opt-out` and `global-preferences` now say
+  what unknown locations get. Preset names do not change, and there is no database migration.
+
 ### Fixed
 
 - Primary database connections (dashboard-api, `yarn db:migrate`, `yarn admin:create`, the consent-api site registry

@@ -204,7 +204,7 @@ test('setup: a user reads the snippets but cannot edit', async () => {
   expect(screen.getByText(/records only/)).toBeInTheDocument();
   expect(screen.getByText(/functionality, measurement, experience, marketing/)).toBeInTheDocument();
   expect(screen.getByText('www.shop.example.com')).toBeInTheDocument();
-  expect(screen.getByText('europeOptIn, worldNone')).toBeInTheDocument();
+  expect(screen.getByText('europeOptInOrNoCountry, worldNone')).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Edit site' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
   expect(screen.getAllByRole('button', { name: /^Copy/ }).length).toBeGreaterThanOrEqual(3);

@@ -17,14 +17,15 @@ export const DEFAULT_POLICY_PRESET: PolicyPreset = 'eu-opt-in';
 /**
  * Names of the rule factories that make up each preset, in match order: the `policyRulePresets`
  * factories of @c15t/backend, plus `worldOptIn` and `europeOptInOrNoCountry`, which consent-api
- * builds itself because c15t ships no such rule. consent-api builds `manifest.policyRules` from this list. Starting points
- * only: which laws apply to a website is a legal decision (docs/status.md, "Open questions").
+ * builds itself because c15t ships no such rule. `europeOptInOrNoCountry` is `europeOptIn`, also for
+ * Cloudflare's `XX` (no country data) and `T1` (Tor). consent-api builds `manifest.policyRules` from
+ * this list. Starting points only: which laws apply to a website is a legal decision (docs/status.md, "Open questions").
  */
 export const POLICY_PRESET_RULES: Readonly<Record<PolicyPreset, readonly string[]>> = {
-  'eu-opt-in': ['europeOptIn', 'worldNone'],
-  'eu-us-opt-out': ['europeOptIn', 'quebecOptIn', 'usPrivacyStatesOptOut', 'worldNone'],
+  'eu-opt-in': ['europeOptInOrNoCountry', 'worldNone'],
+  'eu-us-opt-out': ['europeOptInOrNoCountry', 'quebecOptIn', 'usPrivacyStatesOptOut', 'worldNone'],
   'global-preferences': [
-    'europeOptIn',
+    'europeOptInOrNoCountry',
     'quebecOptIn',
     'usPrivacyStatesOptOut',
     'worldOptOutNoPrompt',
@@ -32,7 +33,6 @@ export const POLICY_PRESET_RULES: Readonly<Record<PolicyPreset, readonly string[
   'world-opt-in': ['worldOptIn'],
   // Only the countries c15t has a rule for. Every other known location gets the last entry.
   'world-minimum': [
-    // europeOptIn, also for Cloudflare's `XX` (no country data) and `T1` (Tor).
     'europeOptInOrNoCountry',
     'quebecOptIn',
     'switzerlandOptIn',
@@ -61,8 +61,8 @@ export const POLICY_PRESET_RULES: Readonly<Record<PolicyPreset, readonly string[
 
 export const POLICY_PRESET_LABELS: Readonly<Record<PolicyPreset, string>> = {
   'eu-opt-in': 'EU, UK and unknown locations: opt-in. No banner elsewhere',
-  'eu-us-opt-out': 'EU, UK and Quebec: opt-in. US states: opt-out. No banner elsewhere',
-  'global-preferences': 'As above, but preferences stay reachable everywhere',
+  'eu-us-opt-out': 'EU, UK, Quebec and unknown: opt-in. US states: opt-out. No banner elsewhere',
+  'global-preferences': 'As above (unknown: opt-in), but preferences stay reachable everywhere',
   'world-opt-in': 'Everyone, everywhere: opt-in',
   'world-minimum': 'Each country’s c15t rule: opt-in or opt-out. Unknown: opt-in. Rest: no banner',
 };
