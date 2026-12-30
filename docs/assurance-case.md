@@ -306,7 +306,8 @@ workflow splits build, signing and publishing into jobs with different permissio
 [`admin-users/lookup.ts`](../apps/dashboard-api/src/admin-users/lookup.ts) and the self checks in `ban.ts`,
 `credentials.ts` and `update.ts` next to it. `C15T_ADMIN_API_KEY` optional in
 [`env.ts`](../apps/dashboard-api/src/env.ts). Job permissions in [`release.yml`](../.github/workflows/release.yml)
-(`build` has read-only contents, `sign` adds `id-token: write`, `release` has `contents: write`).
+(`build` has read-only contents, `sign` adds `id-token: write`, `release` has `contents: write`; of the gates only
+the Qodana scan has `id-token: write`, to read its token from Infisical).
 
 **Test.** `authz.test.ts`: `a user gets 403 on every admin route and nothing changes`,
 `mustChangePassword limits a user to /api/me, change-password and sign-out`. `admin.test.ts`:

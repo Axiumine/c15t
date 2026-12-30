@@ -8,8 +8,14 @@ name: Release
 # Job chain: the gates (checks and tests, security scan, Qodana, mutation testing, end-to-end and
 # container tests; docs/decisions.md D12) -> build (no secrets, no id-token) -> sign and provenance
 # (id-token only) -> release (contents: write only). A red or skipped gate stops the chain, so nothing
-# is published. Nothing that runs third-party build code can write to the repository or mint an
-# identity token.
+# is published.
+#
+# Three jobs may hold an id-token: the Qodana scan (to read its token from Infisical), sign and provenance. The
+# build job holds none, and no secret. Nothing that runs third-party build code can write to the repository. In
+# the Qodana job the pinned Qodana action and CLI run next to the identity token; the dependencies are installed
+# (lifecycle scripts off) and type-checked in the linter container, which does not get the job's OIDC request
+# variables. A certificate for a token of that job names qodana.yml, not release.yml, so it cannot make a
+# signature that passes the verification in the release notes.
 on:
   push:
     tags: ["v*"]
@@ -37,8 +43,12 @@ jobs:
   qodana:
     name: Qodana scan
     uses: ./.github/workflows/qodana.yml
+    permissions:
+      contents: read
+      id-token: write # the scan reads QODANA_TOKEN from Infisical with this job's OIDC identity
     secrets:
-      QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }}
+      INFISICAL_URL: ${{ secrets.INFISICAL_URL }}
+      INFISICAL_CA_CERTS: ${{ secrets.INFISICAL_CA_CERTS }}
 
   mutation:
     name: Mutation testing

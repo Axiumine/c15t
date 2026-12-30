@@ -126,7 +126,7 @@ must keep the script and `scripts/code-caps/` at 100% lines, branches and functi
 
 **Qodana** (`qodana.yaml`, the JetBrains inspections) runs only in CI, for a release and when the
 "Qodana" workflow is started by hand on `main`. There is no local command. A release stops when the number of problems is above the
-gate of `qodana.yaml` or the `QODANA_TOKEN` secret is missing. Do not fix or suppress Qodana findings in an
+gate of `qodana.yaml` or when the token `QODANA_TOKEN` cannot be read from Infisical. Do not fix or suppress Qodana findings in an
 unrelated change. See [`docs/security-scanning.md`](./docs/security-scanning.md), "Qodana".
 
 ### Testing changes to `infra/`

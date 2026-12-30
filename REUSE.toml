@@ -50,6 +50,8 @@ path = [
   "env.example",
   "infra/test/test.env",
   "infra/test/nginx/placeholder/**",
+  # Copied byte for byte from another repository of the organisation, so it carries no header.
+  ".github/tools/read-infisical-secret.py",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "Copyright (C) 2026 Axiumine"

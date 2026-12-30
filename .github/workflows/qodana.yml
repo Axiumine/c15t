@@ -8,20 +8,30 @@ name: Qodana
 # builds nothing unless it passes. `workflow_dispatch` runs it by hand, on main. No pull request, push or
 # schedule scans, and there is no local run.
 #
-# The scan needs the repository secret QODANA_TOKEN (a Qodana Cloud project token) and FAILS without it: a
-# release must never pass on a scan that did not run. The Qodana CLI sends the token to Qodana Cloud (to check
-# the license and to attach the report to the project) and passes it into the linter container; only the scan
-# step has it in its environment. The repository is public, and so is its source. The report that goes to
-# Qodana Cloud is the findings with the code around them, plus qodana.yaml.
+# The scan needs a Qodana Cloud project token and FAILS without it: a release must never pass on a scan that
+# did not run. No GitHub secret holds it: the job reads the secret QODANA_TOKEN from the owner's Infisical
+# (folder /c15t, else /shared) with its own GitHub OIDC token (.github/tools/read-infisical-secret.py). The
+# settings are the organisation secrets INFISICAL_URL and INFISICAL_CA_CERTS (release.yml passes them) and the
+# repository variables INFISICAL_IDENTITY_ID, INFISICAL_PROJECT_ID and INFISICAL_ENVIRONMENT. The Qodana CLI
+# sends the token to Qodana Cloud (to check the license and to attach the report to the project) and passes it
+# into the linter container; only the scan step has it in its environment. The repository is public, and so is
+# its source. The report that goes to Qodana Cloud is the findings with the code around them, plus qodana.yaml.
+#
+# It runs on the self-hosted runners (docs/ci-runners.md): Infisical does not answer a GitHub-hosted one. Only
+# a `v*` tag (through release.yml) and `workflow_dispatch` reach it, never a pull request, so code from a fork
+# can never reach those runners through it, and a fork gets neither the secrets nor an identity token.
 on:
   workflow_call:
     secrets:
-      QODANA_TOKEN:
+      INFISICAL_URL:
+        required: true
+      INFISICAL_CA_CERTS:
         required: true
   workflow_dispatch:
 
 # Qodana needs nothing but to read the repository: it analyses the files in the workspace, calls Qodana Cloud
-# with the QODANA_TOKEN, and writes its result to the job summary. The permissions the action's README asks
+# with the QODANA_TOKEN, and writes its result to the job summary. The one extra permission, `id-token: write`
+# (on the job, for the login to Infisical), writes nothing on GitHub. The permissions the action's README asks
 # for are left out on purpose:
 #   pull-requests: write   only for the summary comment on a pull request (post-pr-comment: false below)
 #   checks: write          only for a check run with annotations (use-annotations: false below); without
@@ -37,23 +47,27 @@ concurrency:
 jobs:
   qodana:
     name: Qodana
-    # A GitHub-hosted VM, fresh for every release: scans on some self-hosted runners stopped with
-    # "mkdir /data/results/log: permission denied".
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64]
     # Pulling the 1.2 GB linter image, installing the dependencies and the analysis itself. A scan that takes
     # more than this is stuck.
     timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - name: Require the QODANA_TOKEN secret
-        env:
-          # A boolean ("true" or "false"); the secret itself does not enter this step.
-          HAS_TOKEN: ${{ secrets.QODANA_TOKEN != '' }}
+      # The runner is persistent and shared. What an earlier job left of a scan is removed first (a scan that
+      # finds an old directory can fail with "failed to compute Qodana JBR path"), and what the tools write goes
+      # under the job's temporary folder, not under the home of the runner user. TMPDIR is there too: a rootless
+      # Docker daemon does not see the private /tmp of the runner.
+      - name: Keep tool state in the runner temp directory
         run: |
           set -euo pipefail
-          if [ "${HAS_TOKEN}" != "true" ]; then
-            echo "::error title=No QODANA_TOKEN::Nothing was scanned. Add the repository secret QODANA_TOKEN (docs/security-scanning.md)."
-            exit 1
-          fi
+          rm -rf "${RUNNER_TEMP:?}/qodana" "${RUNNER_TEMP:?}/qodana-state"
+          mkdir -p "${RUNNER_TEMP}/qodana-state/tmp"
+          {
+            echo "TMPDIR=${RUNNER_TEMP}/qodana-state/tmp"
+            echo "XDG_CACHE_HOME=${RUNNER_TEMP}/qodana-state/cache"
+          } >> "${GITHUB_ENV}"
 
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,6 +98,43 @@ jobs:
           tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}/qodana-bin" qodana
           echo "${RUNNER_TEMP}/qodana-bin" >> "${GITHUB_PATH}"
 
+      # The CLI runs the linter container as the user of the runner by default. A rootless Docker daemon maps the
+      # host user to container root, so a container user with the host uid maps to a sub-uid that cannot write
+      # the results directory that the action creates and mounts: the scan stops with "mkdir /data/results/log:
+      # permission denied". There the scan runs as container root, which is the host user. A rootful daemon keeps
+      # the default, so that no file of the run becomes root-owned.
+      - name: Choose the container user of the Qodana scan
+        id: qodana_user
+        run: |
+          set -euo pipefail
+          if docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q 'name=rootless'; then
+            echo "args=--user 0:0" >> "${GITHUB_OUTPUT}"
+          else
+            echo "args=" >> "${GITHUB_OUTPUT}"
+          fi
+
+      # The Infisical settings are on this step alone. A value that is not one line of token characters is refused
+      # before anything prints it (the mask command would show the later lines of a longer one), then masked, and
+      # handed to the scan step only (a step output, not $GITHUB_ENV).
+      - name: Read the Qodana token from Infisical
+        id: token
+        env:
+          INFISICAL_URL: ${{ secrets.INFISICAL_URL }}
+          INFISICAL_CA_CERTS: ${{ secrets.INFISICAL_CA_CERTS }}
+          INFISICAL_IDENTITY_ID: ${{ vars.INFISICAL_IDENTITY_ID }}
+          INFISICAL_PROJECT_ID: ${{ vars.INFISICAL_PROJECT_ID }}
+          INFISICAL_ENVIRONMENT: ${{ vars.INFISICAL_ENVIRONMENT }}
+          REPOSITORY_FOLDER: /c15t
+        run: |
+          set -euo pipefail
+          token="$(python3 -I .github/tools/read-infisical-secret.py QODANA_TOKEN)"
+          if [[ ! ${token} =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error title=Bad QODANA_TOKEN::Nothing was scanned: the value does not have the form of a Qodana token."
+            exit 1
+          fi
+          echo "::add-mask::${token}"
+          echo "token=${token}" >> "${GITHUB_OUTPUT}"
+
       # The action runs that CLI (use-installed-cli), which pulls the linter image named in qodana.yaml (pinned
       # by digest) and runs it in Docker. The action's own commit is pinned by SHA.
       # To update, follow "Update the pins" in docs/security-scanning.md.
@@ -99,9 +150,9 @@ jobs:
       - name: Qodana scan
         uses: JetBrains/qodana-action@3e8d76ff0e0241618abd808682f426afe84bab3f # v2026.2.2
         env:
-          QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }}
+          QODANA_TOKEN: ${{ steps.token.outputs.token }}
         with:
-          args: --print-problems
+          args: --print-problems ${{ steps.qodana_user.outputs.args }}
           use-installed-cli: true
           pr-mode: false
           use-caches: false
@@ -109,3 +160,22 @@ jobs:
           use-annotations: false
           post-pr-comment: false
           push-fixes: none
+
+      # Nothing of this run stays on the runner: a linter container that a cancelled run left behind (its
+      # configuration holds the token; the CLI removes it only once it exits), the results, caches and CLI, and
+      # the workspace with the node_modules and dist/ that the bootstrap wrote. The workspace goes whole, `.git`
+      # included, so that no later step runs git on a tree that the container could write. The linter image
+      # stays: it is pinned by digest and holds nothing of a run.
+      - name: Clean up the runner
+        if: always()
+        run: |
+          set -euo pipefail
+          for id in $(docker ps -aq); do
+            if docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}' "${id}" 2>/dev/null |
+              grep -qxF "${GITHUB_WORKSPACE}"; then
+              docker rm -f "${id}" || echo "::warning title=Container left::Could not remove the container ${id}."
+            fi
+          done
+          rm -rf "${RUNNER_TEMP:?}/qodana" "${RUNNER_TEMP:?}/qodana-state" "${RUNNER_TEMP:?}/qodana-bin"
+          rm -f "${RUNNER_TEMP:?}/qodana_linux_x86_64.tar.gz"
+          find "${GITHUB_WORKSPACE:?}" -mindepth 1 -delete
