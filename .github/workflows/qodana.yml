@@ -161,9 +161,10 @@ jobs:
           push-fixes: none
 
       # Nothing of this run stays on the runner: a linter container that a cancelled run left behind (its
-      # configuration holds the token; the CLI removes it only once it exits), the results, caches and CLI, and the workspace with the node_modules and dist/ that the bootstrap wrote.
-      # The workspace goes whole, `.git` included, so that no later step runs git on a tree that the container
-      # could write. The linter image stays: it is pinned by digest and holds nothing of a run.
+      # configuration holds the token; the CLI removes it only once it exits), the results, caches and CLI, and
+      # the workspace with the node_modules and dist/ that the bootstrap wrote. The workspace goes whole, `.git`
+      # included, so that no later step runs git on a tree that the container could write. The linter image
+      # stays: it is pinned by digest and holds nothing of a run.
       - name: Clean up the runner
         if: always()
         run: |
