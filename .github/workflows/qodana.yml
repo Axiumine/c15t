@@ -113,8 +113,9 @@ jobs:
             echo "args=" >> "${GITHUB_OUTPUT}"
           fi
 
-      # The Infisical settings are on this step alone. The value is masked before any use, refused unless it is
-      # one line of token characters, and handed to the scan step only (a step output, not $GITHUB_ENV).
+      # The Infisical settings are on this step alone. A value that is not one line of token characters is refused
+      # before anything prints it (the mask command would show the later lines of a longer one), then masked, and
+      # handed to the scan step only (a step output, not $GITHUB_ENV).
       - name: Read the Qodana token from Infisical
         id: token
         env:
@@ -127,11 +128,11 @@ jobs:
         run: |
           set -euo pipefail
           token="$(python3 -I .github/tools/read-infisical-secret.py QODANA_TOKEN)"
-          echo "::add-mask::${token}"
           if [[ ! ${token} =~ ^[A-Za-z0-9._-]+$ ]]; then
             echo "::error title=Bad QODANA_TOKEN::Nothing was scanned: the value does not have the form of a Qodana token."
             exit 1
           fi
+          echo "::add-mask::${token}"
           echo "token=${token}" >> "${GITHUB_OUTPUT}"
 
       # The action runs that CLI (use-installed-cli), which pulls the linter image named in qodana.yaml (pinned
