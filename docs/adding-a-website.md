@@ -88,5 +88,5 @@ The Global Privacy Control signal of a browser denies marketing and measurement 
 
 **US state and Quebec rules need the region.** Enable Cloudflare's **Add visitor location headers** Managed Transform on the zone; it adds `cf-region-code`. Without it, `eu-us-opt-out`, `global-preferences` and `world-minimum` ask every visitor from the US or Canada to opt in.
 
-An **unknown location** is a request with no country header. Cloudflare sends `XX` when it has no country for an address and `T1` for Tor. `world-opt-in` and `world-minimum` ask those visitors to opt in, too; the other three presets treat both as countries without a rule, so they get no banner.
+An **unknown location** is a request with no country header. Cloudflare sends `XX` when it has no country for an address and `T1` for Tor. Every preset asks those visitors to opt in, too.
 

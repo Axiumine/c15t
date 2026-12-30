@@ -99,18 +99,24 @@ describe('world-opt-in', () => {
   });
 });
 
-// The older presets keep c15t's own reading of `XX` and `T1`: countries without a rule.
+// The older presets ask `XX` and `T1` to opt in too, and leave other countries without a rule alone.
 describe('the older presets', () => {
   test.each([
     ['eu-opt-in', 'world_none'],
     ['eu-us-opt-out', 'world_none'],
     ['global-preferences', 'world_opt_out_no_prompt'],
-  ] as const)('%s still gives "XX" and "T1" its last rule', async (preset, policyId) => {
+  ] as const)('%s treats "XX" and "T1" like a missing country header', async (preset, lastRule) => {
     const instance = instanceFor(preset);
     try {
+      const missing = await resolve(instance, '');
+      expect(missing).toMatchObject({ policyId: 'europe_opt_in', policy: { prompt: 'choice' } });
       for (const location of ['XX', 'T1']) {
-        expect(await resolve(instance, location)).toMatchObject({ policyId, matchedBy: 'default' });
+        expect(await resolve(instance, location)).toEqual({ ...missing, matchedBy: 'country' });
       }
+      expect(await resolve(instance, 'ZA')).toMatchObject({
+        policyId: lastRule,
+        matchedBy: 'default',
+      });
     } finally {
       await instance.dispose();
     }

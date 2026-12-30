@@ -168,10 +168,15 @@ describe('dates with an offset are accepted wherever the API sends a date-time',
 describe('policy presets', () => {
   test('each preset is exactly these c15t rule factories, in this order', () => {
     expect(POLICY_PRESET_RULES).toEqual({
-      'eu-opt-in': ['europeOptIn', 'worldNone'],
-      'eu-us-opt-out': ['europeOptIn', 'quebecOptIn', 'usPrivacyStatesOptOut', 'worldNone'],
+      'eu-opt-in': ['europeOptInOrNoCountry', 'worldNone'],
+      'eu-us-opt-out': [
+        'europeOptInOrNoCountry',
+        'quebecOptIn',
+        'usPrivacyStatesOptOut',
+        'worldNone',
+      ],
       'global-preferences': [
-        'europeOptIn',
+        'europeOptInOrNoCountry',
         'quebecOptIn',
         'usPrivacyStatesOptOut',
         'worldOptOutNoPrompt',
