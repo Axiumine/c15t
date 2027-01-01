@@ -167,7 +167,7 @@ npm ci --prefix .github/ci-tools --ignore-scripts          # once: provides cycl
 PATH="$PWD/.github/ci-tools/node_modules/.bin:$PATH" scripts/verify-reproducible-build.sh
 ```
 
-What the check varies is the checkout path, the time zone and the file times. What both builds share is
+What the check varies is the checkout path, the time zone, the umask and the file times. What both builds share is
 what the project pins: Node.js 26 and Yarn from `packageManager`, the lockfile and the operating system, so
 a different Node.js version or CPU architecture is not covered by it. If a change makes the build depend on
 one of those inputs (a timestamp, an absolute path, an unsorted directory listing, a random value), the
