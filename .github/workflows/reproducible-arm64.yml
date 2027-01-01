@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Axiumine
+
+name: Reproducible build (arm64)
+
+# The CPU architecture the "Reproducible build" job of ci.yml does not cover (issue #13). It builds a
+# published release twice on an arm64 runner (scripts/verify-reproducible-build.sh) and compares the
+# SHA256SUMS of that build with the one on the release page, which was made on x86_64. A report, not a
+# gate: it runs on demand, and on a pull request that changes this file.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build (empty for the latest release)
+        required: false
+        default: ""
+  pull_request:
+    paths:
+      - .github/workflows/reproducible-arm64.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reproducible-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # .yarnrc.yml sets the same values; they are repeated here so CI does not depend on that file.
+  YARN_NODE_LINKER: node-modules
+  YARN_ENABLE_TELEMETRY: "0"
+
+jobs:
+  reproducible:
+    name: Reproducible build (arm64)
+    # GitHub-hosted, free for a public repository: the self-hosted runners are all x86_64.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Find the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag=${TAG:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          persist-credentials: false
+
+      - name: Set up toolchain
+        uses: ./.github/actions/setup
+        with:
+          install: "false"
+
+      - name: Build twice and compare
+        run: |
+          set -euo pipefail
+          {
+            echo "- release: ${{ steps.release.outputs.tag }} ($(git rev-parse HEAD))"
+            echo "- CPU architecture: $(uname -m)"
+            echo "- operating system: $(. /etc/os-release && echo "$PRETTY_NAME")"
+            echo "- Node.js: $(node --version)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p "${RUNNER_TEMP}/repro"
+          TMPDIR="${RUNNER_TEMP}/repro" bash scripts/verify-reproducible-build.sh --keep |
+            tee "${RUNNER_TEMP}/repro.log"
+          echo "- $(tail -n 2 "${RUNNER_TEMP}/repro.log" | grep -o 'reproducible: .*')" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare with the published SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir "${RUNNER_TEMP}/published"
+          if diff "${RUNNER_TEMP}/published/SHA256SUMS" "${RUNNER_TEMP}"/repro/c15t-repro.*/a/c15t/release-out/SHA256SUMS > "${RUNNER_TEMP}/sums.diff"; then
+            echo "- SHA256SUMS: identical to the release" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "- SHA256SUMS: differ from the release (< published, > this build)"
+              echo '```'
+              cat "${RUNNER_TEMP}/sums.diff"
+              echo '```'
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
