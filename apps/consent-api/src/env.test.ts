@@ -127,6 +127,26 @@ describe('parseEnv', () => {
   });
 });
 
+describe('the retention period', () => {
+  test('is unset by default, so nothing is deleted', () => {
+    expect(parseEnv(required).CONSENT_RETENTION_MONTHS).toBeUndefined();
+    expect(
+      parseEnv({ ...required, CONSENT_RETENTION_MONTHS: '' }).CONSENT_RETENTION_MONTHS,
+    ).toBeUndefined();
+  });
+
+  test('takes a whole number of months from 1 to 1200', () => {
+    expect(parseEnv({ ...required, CONSENT_RETENTION_MONTHS: '72' }).CONSENT_RETENTION_MONTHS).toBe(
+      72,
+    );
+    for (const value of ['0', '-1', '1.5', '1201', 'forever']) {
+      expect(issuesFor({ ...required, CONSENT_RETENTION_MONTHS: value })[0]).toMatch(
+        /^CONSENT_RETENTION_MONTHS:/,
+      );
+    }
+  });
+});
+
 describe('what an operator reads when the environment is wrong', () => {
   test('the database URL: scheme and host, without echoing the value', () => {
     const message = 'Must be a postgres:// or postgresql:// URL with a host';

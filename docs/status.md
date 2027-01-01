@@ -15,13 +15,12 @@ Done and covered by tests (unit, PostgreSQL integration and Playwright end to en
 Still open:
 
 - A 1.0 release. Until then, 0.x minor versions may contain breaking changes (see `CHANGELOG.md`; releases follow `CONTRIBUTING.md`).
-- A retention job for consent records. It waits for the legal decision under Open questions.
 - Monitoring on `/status` and `/api/health`, and the cluster backups ([D9](./decisions.md#d9-postgresql-runs-on-the-existing-patroni-cluster-5-nodes-etcd)). Both are the operator's job.
 - Calling the c15t admin endpoints from dashboard-api through `@c15t/node-sdk` ([D4](./decisions.md#d4-the-dashboard-reads-c15t-tables-directly)). Nothing needs it yet.
 
 ## Open questions
 
-- How long to keep consent records, and whether to purge or anonymize after that (a legal decision).
+- How long to keep consent records: each operator's legal decision, set with `CONSENT_RETENTION_MONTHS` ([D6](./decisions.md#d6-consent-records-are-never-deleted-from-the-dashboard)).
 - The internal DNS names (the primary, and the replicas if a replica name exists) and the TTL of the primary record.
 - Whether the cluster runs Patroni `synchronous_mode`. Without it, a failover can lose the last few consent saves.
 - The primary's `max_connections`, and how much of it this platform may use.

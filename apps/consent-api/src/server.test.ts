@@ -68,6 +68,7 @@ const h = vi.hoisted(() => {
     createApp: vi.fn<(deps: AppDeps) => unknown>(),
     createSiteInstance: vi.fn(),
     createDriver: vi.fn(),
+    startRetention: vi.fn(),
     serve: vi.fn<(options: Served['options'], onListening: Served['onListening']) => unknown>(),
   };
 });
@@ -78,6 +79,7 @@ vi.mock('./app.js', () => ({ createApp: h.createApp }));
 vi.mock('./instance.js', () => ({ createSiteInstance: h.createSiteInstance }));
 vi.mock('./listener-driver.js', () => ({ createPostgresListenerDriver: h.createDriver }));
 vi.mock('./listener.js', () => ({ SiteChangeListener: h.FakeListener }));
+vi.mock('./retention.js', () => ({ startRetention: h.startRetention }));
 vi.mock('./registry.js', () => ({ SiteRegistry: h.FakeRegistry }));
 vi.mock('./site-store.js', () => ({ createPgSiteStore: h.createPgSiteStore }));
 vi.mock('./log.js', async (importOriginal) => ({
@@ -201,6 +203,11 @@ beforeEach(() => {
   h.createApp.mockReset().mockReturnValue(app);
   h.createSiteInstance.mockReset().mockReturnValue(instance);
   h.createDriver.mockReset().mockReturnValue(driver);
+  h.startRetention.mockReset().mockReturnValue({
+    stop: async () => {
+      h.order.push('retention.stop');
+    },
+  });
   h.serve.mockReset().mockImplementation((options, onListening) => {
     served = { options, onListening };
     return server;
@@ -294,6 +301,12 @@ describe('startup', () => {
     expect(listener().start).toHaveBeenCalledTimes(1);
   });
 
+  test('starts the retention purge with the period from the environment', async () => {
+    useEnv({ CONSENT_RETENTION_MONTHS: '72' });
+    await start();
+    expect(h.startRetention).toHaveBeenCalledExactlyOnceWith(sql, 72, h.logger);
+  });
+
   test('sets timeouts that outlast the keep-alive of nginx', async () => {
     await start();
     expect(server.keepAliveTimeout).toBe(75_000);
@@ -373,7 +386,7 @@ describe('shutdown', () => {
       server.finishClose();
       await flush();
 
-      expect(h.order).toEqual(['listener.stop', 'registry.close', 'sql.end']);
+      expect(h.order).toEqual(['listener.stop', 'registry.close', 'retention.stop', 'sql.end']);
       expect(sql.end).toHaveBeenCalledExactlyOnceWith({ timeout: 5 });
       expect(messages()).toContain('shutdown complete');
       expect(process.exitCode).toBeUndefined();

@@ -5,6 +5,7 @@ import { createPool } from '@consent/db';
 import { createApp } from './app.js';
 import { loadEnv } from './env.js';
 import { createLogger, errorFields } from './log.js';
+import { startRetention } from './retention.js';
 import { listen } from './server-listen.js';
 import { handleSignals } from './server-signals.js';
 import { createListener, createRegistry } from './server-wiring.js';
@@ -41,7 +42,8 @@ function main(): void {
 
   const server = listen(app, env, log);
   listener.start();
-  handleSignals({ server, listener, registry, sql }, log);
+  const retention = startRetention(sql, env.CONSENT_RETENTION_MONTHS, log);
+  handleSignals({ server, listener, registry, retention, sql }, log);
 }
 
 // A rejected promise in a driver must not take the service down mid-failover: log it and let the

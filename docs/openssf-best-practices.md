@@ -1319,7 +1319,7 @@ Select: **Met** | URL required: yes
 Justification to paste:
 
 ```text
-The page docs/status.md ("Status and what is next") lists what is done (foundation, access control, consent views, hardening) and what is still open (a 1.0 release, a retention job for consent records, monitoring and cluster backups, calling the c15t admin endpoints through the node-sdk), its "Open questions" section lists the undecided points, and the design decisions D1 to D11 in docs/decisions.md state what the project deliberately does not do (no Docker, no SSR, no SEO, no deletion of consent records). https://github.com/Axiumine/c15t/blob/main/docs/status.md
+The page docs/status.md ("Status and what is next") lists what is done (foundation, access control, consent views, hardening) and what is still open (a 1.0 release, monitoring and cluster backups, calling the c15t admin endpoints through the node-sdk), its "Open questions" section lists the undecided points, and the design decisions D1 to D11 in docs/decisions.md state what the project deliberately does not do (no Docker, no SSR, no SEO, no deletion of consent records from the dashboard). https://github.com/Axiumine/c15t/blob/main/docs/status.md
 ```
 
 Evidence: [docs/status.md](https://github.com/Axiumine/c15t/blob/main/docs/status.md), [docs/decisions.md](https://github.com/Axiumine/c15t/blob/main/docs/decisions.md)
