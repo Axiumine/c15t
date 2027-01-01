@@ -55,7 +55,8 @@
 
 ## D6. Consent records are never deleted from the dashboard
 
-- Consent records are legal proof. When an admin disables a site, the platform stops serving it and keeps its data. Retention and purging are a separate, explicit job, still to be designed (see [Open questions](./status.md#open-questions)).
+- Consent records are legal proof. When an admin disables a site, the platform stops serving it and keeps its data. Retention is a separate, explicit job.
+- **Retention:** with `CONSENT_RETENTION_MONTHS` set, consent-api (the only writer of the `c15t` schema) deletes consents and c15t audit entries older than that, and then the subjects and policy decisions nothing refers to, for every website, disabled ones too. It runs a minute after start and then daily, in batches. Unset, nothing is deleted: how long to keep the proof is each operator's legal decision. Site configuration (`domain`, `consentPolicy`, `consentPurpose`) and the dashboard's `app.admin_audit` are kept. Backups keep deleted rows until they expire.
 
 ## D7. Hosting: Cloudflare, then nginx, then systemd (no Docker)
 

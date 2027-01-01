@@ -15,6 +15,7 @@ Development uses `.env` (from `cp env.example .env`; the repository ships the te
 | `CONSENT_API_INSTANCE_POOL_MAX` | consent-api | `2` | Postgres connections per site instance (1–3). Total: sites × this |
 | `CONSENT_API_REGISTRY_POOL_MAX` | consent-api | `2` | Connections for the site registry reads (1–3) |
 | `CONSENT_API_DB_PREPARE` | consent-api | `true` | Set `false` only behind PgBouncer in transaction mode (prepared statements break there) |
+| `CONSENT_RETENTION_MONTHS` | consent-api | unset | 1 to 1200. Consent records older than this many months are deleted, daily, for every website. Unset: kept forever. Deletion cannot be undone ([D6](./decisions.md#d6-consent-records-are-never-deleted-from-the-dashboard)) |
 | `CONSENT_API_URL` | website servers; dashboard-api (optional, reserved) | `http://127.0.0.1:4100` | How callers reach consent-api. Optional in dashboard-api, reserved for future SDK calls and unused today: leave it out of `dashboard-api.env` ([D4](./decisions.md#d4-the-dashboard-reads-c15t-tables-directly)) |
 | `DASHBOARD_API_HOST` | dashboard-api, nginx upstream, Vite dev proxy | `127.0.0.1` | Bind address, same rules as `CONSENT_API_HOST` |
 | `DASHBOARD_API_PORT` | dashboard-api, nginx upstream, Vite dev proxy | `4200` | Bind port |
