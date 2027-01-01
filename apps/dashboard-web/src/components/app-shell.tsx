@@ -5,6 +5,7 @@ import type { Me } from '@consent/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet } from '@tanstack/react-router';
 import { LogOut } from 'lucide-react';
+import { c15tVersion } from '../lib/c15t-version';
 import { useSignOut } from '../session';
 import { MainNav, navLink } from './main-nav';
 import { Button } from './ui/button';
@@ -22,9 +23,12 @@ export function AppShell({ me }: Readonly<{ me: Me }>) {
       </a>
       <header className="border-b bg-card">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
-          <Link to="/sites" className="font-semibold tracking-tight">
-            Consent dashboard
-          </Link>
+          <div className="flex flex-col">
+            <Link to="/sites" className="font-semibold tracking-tight">
+              Consent dashboard
+            </Link>
+            <span className="text-right text-xs text-muted-foreground">c15t {c15tVersion}</span>
+          </div>
           {me.mustChangePassword ? null : <MainNav role={me.role} />}
           <div className="ml-auto flex items-center gap-2 text-sm">
             <Link to="/account" className={navLink} title="Your account">

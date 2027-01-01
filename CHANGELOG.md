@@ -16,6 +16,10 @@ their own "Security" heading and name the advisory.
 
 ## [Unreleased]
 
+### Added
+
+- The dashboard header shows the c15t version that consent-api runs, under the title.
+
 ## [0.5.0] - 2026-12-30
 
 ### Changed

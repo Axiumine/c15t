@@ -3,10 +3,12 @@
 
 import react from '@vitejs/plugin-react';
 import { defineProject } from 'vitest/config';
+import consentApi from '../consent-api/package.json' with { type: 'json' };
 
 // The 'source' export condition lets tests import sibling packages from src/ without a build.
 export default defineProject({
   plugins: [react()],
+  define: { __C15T_VERSION__: JSON.stringify(consentApi.dependencies['@c15t/backend']) },
   resolve: { conditions: ['source'] },
   ssr: { resolve: { conditions: ['source'], externalConditions: ['source'] } },
   test: {

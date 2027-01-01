@@ -3,6 +3,7 @@
 
 import { screen, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
+import consentApi from '../../consent-api/package.json' with { type: 'json' };
 import { admin, plainUser } from './test/fixtures';
 import { json, mockFetch, renderApp, route } from './test/harness';
 
@@ -29,4 +30,11 @@ test('a user never sees admin links, only their sites and their account', async 
   expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Audit log' })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: plainUser.email })).toHaveAttribute('href', '/account');
+});
+
+test('the header shows the c15t version that consent-api runs', async () => {
+  mockFetch(route('GET /api/me', json(plainUser)), noSites);
+  renderApp('/sites');
+  const version = consentApi.dependencies['@c15t/backend'];
+  expect(await screen.findByText(`c15t ${version}`)).toBeInTheDocument();
 });
