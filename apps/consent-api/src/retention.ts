@@ -59,7 +59,9 @@ export async function purgeExpired(
   for (const name of Object.keys(STEPS) as (keyof typeof STEPS)[]) {
     let deleted = PURGE_BATCH;
     while (deleted === PURGE_BATCH && !stopped()) {
+      // eslint-disable-next-line security/detect-object-injection -- `name` is a key of the constant STEPS
       ({ count: deleted } = await STEPS[name](sql, months));
+      // eslint-disable-next-line security/detect-object-injection -- `name` is a key of the constant STEPS
       counts[name] += deleted;
     }
   }

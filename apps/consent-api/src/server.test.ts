@@ -437,7 +437,7 @@ describe('shutdown', () => {
 
     server.finishClose();
     await flush();
-    expect(h.order).toEqual(['listener.stop', 'registry.close', 'sql.end']);
+    expect(h.order).toEqual(['listener.stop', 'registry.close', 'retention.stop', 'sql.end']);
     expect(messages()).toContain('shutdown complete');
   });
 
@@ -487,7 +487,7 @@ describe('shutdown', () => {
 
     server.finishClose();
     await flush();
-    expect(h.order).toEqual(['listener.stop', 'registry.close', 'sql.end']);
+    expect(h.order).toEqual(['listener.stop', 'registry.close', 'retention.stop', 'sql.end']);
     expect(process.exitCode).toBe(1);
   });
 });
