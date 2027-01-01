@@ -173,6 +173,10 @@ a different Node.js version or CPU architecture is not covered by it. If a chang
 one of those inputs (a timestamp, an absolute path, an unsorted directory listing, a random value), the
 check fails and prints the files that differ; run it with `--keep` to inspect the two trees.
 
+For arm64, the workflow "Reproducible build (arm64)" (`.github/workflows/reproducible-arm64.yml`) runs the
+script on a release on a GitHub-hosted arm64 runner and compares its `SHA256SUMS` with the published one.
+Start it from the Actions tab.
+
 ### Database-backed tests
 
 Most tests need no database server: pure code, the web app with jsdom, the migration tests and the
