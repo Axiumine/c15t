@@ -12,7 +12,9 @@ import { deleteTenantData, integrationEnv, testPool } from './testing/db.js';
  */
 
 const env = integrationEnv();
-const sql = testPool(env.c15tUrl, 'consent-api-test-retention');
+// Not named `consent-api*`: the failover test in integration.test.ts, which runs in parallel,
+// terminates every backend with that prefix.
+const sql = testPool(env.c15tUrl, 'retention-test');
 const tenant = `t-${randomBytes(4).toString('hex')}-ret`;
 const OLD = '1900-01-01 00:00:00';
 const NEW = new Date().toISOString();
