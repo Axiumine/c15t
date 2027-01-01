@@ -12,7 +12,7 @@
 #
 # Only the committed state of HEAD is built; uncommitted changes are ignored. The two builds are
 # made to differ on purpose in what a build should not depend on: the checkout path (and its
-# length), the time zone and the modification times of the sources. What they share is what the
+# length), the time zone, the umask and the modification times of the sources. What they share is what the
 # project pins: the Node.js and Yarn versions, the lockfile and the operating system. Another
 # Node.js version or CPU architecture is not tested here.
 #
@@ -73,11 +73,12 @@ step() {
   fi
 }
 
-# build NAME DIRECTORY TIMEZONE MTIME
-#   A clone of the commit in DIRECTORY, built with that time zone and with the modification time
-#   of every tracked file set to MTIME. The result is left in DIRECTORY/release-out.
+# build NAME DIRECTORY TIMEZONE MTIME UMASK
+#   A clone of the commit in DIRECTORY, built with that time zone and umask and with the modification
+#   time of every tracked file set to MTIME. The result is left in DIRECTORY/release-out.
 build() {
   local name=$1 dir=$2 zone=$3 mtime=$4
+  umask "$5"
   mkdir -p -- "$(dirname -- "$dir")"
   git clone --quiet --no-local --no-checkout -- "$repo_root" "$dir"
   git -C "$dir" -c advice.detachedHead=false checkout --quiet "$commit"
@@ -111,9 +112,9 @@ digest() { # digest DIRECTORY OUTFILE
   ) > "$2"
 }
 
-# Different path, path length, time zone and file times on purpose.
-build first "${work}/a/c15t" UTC '2001-02-03 04:05:06 UTC'
-build second "${work}/second-checkout-with-a-much-longer-name/b/repo" Pacific/Kiritimati '2030-12-31 23:59:59 UTC'
+# Different path, path length, time zone, umask and file times on purpose.
+build first "${work}/a/c15t" UTC '2001-02-03 04:05:06 UTC' 0022
+build second "${work}/second-checkout-with-a-much-longer-name/b/repo" Pacific/Kiritimati '2030-12-31 23:59:59 UTC' 0002
 
 digest "${work}/a/c15t" "${work}/first.sha256"
 digest "${work}/second-checkout-with-a-much-longer-name/b/repo" "${work}/second.sha256"

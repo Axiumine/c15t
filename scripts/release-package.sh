@@ -24,7 +24,7 @@
 #
 # Needs: git, GNU tar, gzip, sha256sum, node, and `cyclonedx-yarn` (the pinned
 # @cyclonedx/yarn-plugin-cyclonedx from .github/ci-tools) on PATH. The tarballs are
-# reproducible: sorted entries, fixed owner, and the commit time as modification time.
+# reproducible: sorted entries, fixed owner and permissions, and the commit time as modification time.
 set -euo pipefail
 
 log() { printf '[release-package] %s\n' "$*"; }
@@ -60,7 +60,7 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 base="c15t-platform-${version}"
 
-# Fixed order, owner and times; -n keeps the file name and time out of the gzip header.
+# Fixed order, owner, permissions (whatever the umask) and times; -n keeps the file name and time out of the gzip header.
 pack() { # pack NAME PATH...  (paths relative to the repository root)
   local name=$1
   shift
@@ -69,7 +69,7 @@ pack() { # pack NAME PATH...  (paths relative to the repository root)
   for path in "$@"; do
     [[ -e "$path" ]] || die "missing $path (did 'yarn build' run?)"
   done
-  tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner \
+  tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' \
     --mtime="@${SOURCE_DATE_EPOCH}" --transform "s,^,${top}/," --exclude='*.tsbuildinfo' \
     -cf - -- "$@" | gzip -n -9 > "${out}/${top}.tar.gz"
   log "wrote ${top}.tar.gz"
