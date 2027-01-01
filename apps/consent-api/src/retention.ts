@@ -15,10 +15,12 @@ const INTERVAL_MS = 24 * 60 * 60_000;
 /** Rows per statement, so a purge never holds many row locks at once. */
 export const PURGE_BATCH = 1000;
 
+// Deletion order: consent rows reference subjects and policy decisions.
+const NAMES = ['consents', 'auditEntries', 'subjects', 'policyDecisions'] as const;
+
 type Step = (sql: postgres.Sql, months: number) => Promise<{ readonly count: number }>;
 
 // c15t stores UTC in `timestamp without time zone` columns, hence `now() at time zone 'utc'`.
-// The order matters: consent rows reference subjects and policy decisions.
 const STEPS = {
   consents: (sql, months) => sql`
     delete from c15t.consent where id in (
@@ -45,9 +47,9 @@ const STEPS = {
       where d."createdAt" < (now() at time zone 'utc') - make_interval(months => ${months}::int)
         and not exists (select 1 from c15t.consent c where c."runtimePolicyDecisionId" = d.id)
       limit ${PURGE_BATCH}::int)`,
-} satisfies Record<string, Step>;
+} satisfies Record<(typeof NAMES)[number], Step>;
 
-export type PurgeCounts = Record<keyof typeof STEPS, number>;
+export type PurgeCounts = Record<(typeof NAMES)[number], number>;
 
 /** One pass over every table, in batches, until nothing older than the period is left. */
 export async function purgeExpired(
@@ -56,12 +58,12 @@ export async function purgeExpired(
   stopped: () => boolean = () => false,
 ): Promise<PurgeCounts> {
   const counts: PurgeCounts = { consents: 0, auditEntries: 0, subjects: 0, policyDecisions: 0 };
-  for (const name of Object.keys(STEPS) as (keyof typeof STEPS)[]) {
+  for (const name of NAMES) {
     let deleted = PURGE_BATCH;
     while (deleted === PURGE_BATCH && !stopped()) {
-      // eslint-disable-next-line security/detect-object-injection -- `name` is a key of the constant STEPS
+      // eslint-disable-next-line security/detect-object-injection -- `name` comes from the constant NAMES
       ({ count: deleted } = await STEPS[name](sql, months));
-      // eslint-disable-next-line security/detect-object-injection -- `name` is a key of the constant STEPS
+      // eslint-disable-next-line security/detect-object-injection -- `name` comes from the constant NAMES
       counts[name] += deleted;
     }
   }
