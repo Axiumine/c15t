@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import consentApi from '../consent-api/package.json' with { type: 'json' };
 
 /*
  * The only place that reads the environment or names an address (CLAUDE.md "Network
@@ -32,6 +33,8 @@ export default defineConfig({
   plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true }), react(), tailwindcss()],
   // Bundle the workspace packages from source, so a build needs no prebuilt dist/.
   resolve: { conditions: ['source'] },
+  // The c15t backend version consent-api pins, shown in the header.
+  define: { __C15T_VERSION__: JSON.stringify(consentApi.dependencies['@c15t/backend']) },
   server,
   preview: server,
   build: {

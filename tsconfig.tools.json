@@ -12,6 +12,7 @@
     "*.config.ts",
     "packages/*/*.config.ts",
     "apps/*/*.config.ts",
+    "apps/consent-api/package.json",
     "e2e/**/*.ts",
     "scripts/**/*.ts"
   ]
