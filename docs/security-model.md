@@ -151,7 +151,7 @@ Please read this section before you rely on the platform.
 | A compromised server or root user | Secrets under `/etc/c15t-platform/` and the database are exposed. systemd hardening limits damage but is not a sandbox against root. | Standard host hardening. |
 | XSS in the dashboard is mitigated by the CSP, not eliminated | A script injection bug could act with the victim's session. | Keep the CSP strict, and report any bypass. |
 | Third-party code (c15t, Better Auth, Hono, ...) | A vulnerability upstream is a vulnerability here until patched. | Follow the dependency policy and update promptly. |
-| Legal compliance (GDPR, ePrivacy, CCPA, ...) | The software records consent, it does not make a site compliant. Retention rules and purging are not implemented ([status.md](./status.md#open-questions), Open questions). | Get legal advice. |
+| Legal compliance (GDPR, ePrivacy, CCPA, ...) | The software records consent, it does not make a site compliant. Records are purged by age only when `CONSENT_RETENTION_MONTHS` is set; which period applies is the operator's to decide ([D6](./decisions.md#d6-consent-records-are-never-deleted-from-the-dashboard)). | Get legal advice. |
 
 ## Assumptions
 

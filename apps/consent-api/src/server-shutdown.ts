@@ -5,6 +5,7 @@ import type { createPool } from '@consent/db';
 import type { SiteChangeListener } from './listener.js';
 import type { Logger } from './log.js';
 import type { SiteRegistry } from './registry.js';
+import type { Retention } from './retention.js';
 import type { Server } from './server-listen.js';
 
 const SHUTDOWN_GRACE_MS = 10_000;
@@ -13,12 +14,13 @@ export interface Resources {
   readonly server: Server;
   readonly listener: SiteChangeListener;
   readonly registry: SiteRegistry;
+  readonly retention: Retention;
   readonly sql: ReturnType<typeof createPool>;
 }
 
 /** Stops accepting, lets in-flight requests finish, then closes what the service opened. */
 export async function shutdown(
-  { server, listener, registry, sql }: Resources,
+  { server, listener, registry, retention, sql }: Resources,
   log: Logger,
 ): Promise<void> {
   const force = setTimeout(() => {
@@ -38,6 +40,7 @@ export async function shutdown(
 
   await listener.stop();
   await registry.close();
+  await retention.stop();
   await sql.end({ timeout: 5 });
   log.info('shutdown complete');
 }

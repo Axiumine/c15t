@@ -16,9 +16,23 @@ their own "Security" heading and name the advisory.
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-02
+
 ### Added
 
 - The dashboard header shows the c15t version that consent-api runs, under the title.
+
+## [0.6.1] - 2027-01-01
+
+The `v0.6.0` tag was never published: a release gate failed. This release holds its change.
+
+### Added
+
+- **Consent records can be deleted automatically when they get old.** Set `CONSENT_RETENTION_MONTHS` in
+  `consent-api.env` (for example `72`). consent-api then deletes, a minute after it starts and once a day, consents and
+  c15t audit entries older than that, and the subjects and policy decisions nothing uses any more, for every website,
+  disabled ones too. Deletion cannot be undone. **Unset, the default, nothing is deleted**, as before. There is no
+  database migration.
 
 ## [0.5.0] - 2026-12-30
 
@@ -434,7 +448,9 @@ First release. The project is pre-1.0: minor versions may contain breaking chang
   absolute checkout path reaching a shell command in `scripts/check-dco.test.mjs`.
 - The cursor pagination fuzz test no longer times out on a loaded CI runner.
 
-[Unreleased]: https://github.com/Axiumine/c15t/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Axiumine/c15t/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Axiumine/c15t/compare/v0.6.1...v0.7.0
+[0.6.1]: https://github.com/Axiumine/c15t/compare/v0.5.0...v0.6.1
 [0.5.0]: https://github.com/Axiumine/c15t/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/Axiumine/c15t/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/Axiumine/c15t/compare/v0.4.0...v0.4.1

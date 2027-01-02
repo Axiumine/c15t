@@ -26,6 +26,8 @@ const postgresUrlSchema = z
 
 const poolSizeSchema = z.coerce.number().int().min(1).max(3);
 
+const retentionMonthsSchema = z.coerce.number().int().min(1).max(1200);
+
 const booleanSchema = z.enum(['true', 'false']).transform((value) => value === 'true');
 
 const envSchema = z.object({
@@ -41,6 +43,8 @@ const envSchema = z.object({
   CONSENT_API_REGISTRY_POOL_MAX: poolSizeSchema.prefault('2'),
   /** Set `false` behind PgBouncer in transaction mode: prepared statements break there. */
   CONSENT_API_DB_PREPARE: booleanSchema.prefault('true'),
+  /** Consent records older than this are deleted. Unset: they are kept forever. */
+  CONSENT_RETENTION_MONTHS: retentionMonthsSchema.optional(),
 });
 
 export type Env = z.output<typeof envSchema>;
